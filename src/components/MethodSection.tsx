@@ -2,10 +2,11 @@
 // ODIN — Método (adendo editorial) · sem IA
 // Replica no dashboard os três blocos de método do site odin.hubstry.dev:
 // OSINT, múltiplas hélices da inovação e Regra de Chatham House.
+// Fica aberto no topo do dashboard, logo abaixo da barra de navegação.
 // Texto estático, bilíngue (PT/EN), sem dados calculados e sem rede.
 // ============================================================
 import { useEffect, useState } from "react";
-import { BookOpen, ChevronDown, Search, Network, ShieldCheck, ExternalLink } from "lucide-react";
+import { BookOpen, Search, Network, ShieldCheck, ExternalLink } from "lucide-react";
 import { getLocale, subscribe } from "@/i18n";
 
 type Bi = { pt: string; en: string };
@@ -95,58 +96,57 @@ export default function MethodSection() {
   const tr = (b: Bi) => (locale === "pt" ? b.pt : b.en);
 
   return (
-    <section id="metodo" className="bg-[#050505] border-t border-[#1a1a1a] scroll-mt-20" data-method-section>
-      <div className="max-w-[1440px] mx-auto px-4 py-8">
-        <details className="group border border-[#00FFFF]/15 bg-[#00FFFF]/[0.03]">
-          <summary className="list-none cursor-pointer select-none px-4 py-3 flex items-center justify-between gap-3 hover:bg-[#00FFFF]/5 transition-colors">
-            <div className="flex items-center gap-2 min-w-0 flex-wrap">
-              <BookOpen size={12} className="text-[#00FFFF] shrink-0" />
-              <span className="text-[9px] font-mono uppercase tracking-widest text-[#00FFFF]">
+    <section id="metodo" className="bg-[#050505] border-b border-[#00FFFF]/20 scroll-mt-20" data-method-section>
+      <div className="h-px bg-gradient-to-r from-transparent via-[#00FFFF]/50 to-transparent" />
+      <div className="max-w-[1440px] mx-auto px-4 py-6">
+        <div className="flex items-end justify-between gap-4 flex-wrap mb-5">
+          <div>
+            <div className="flex items-center gap-2 mb-1">
+              <BookOpen size={12} className="text-[#00FFFF]" />
+              <span className="text-[9px] font-mono uppercase tracking-[0.2em] text-[#00FFFF]">
                 {locale === "pt" ? "Método ODIN" : "ODIN method"}
               </span>
-              <span className="text-[8px] font-mono text-[#444]">
-                · {locale === "pt" ? "OSINT · hélices da inovação · Chatham House" : "OSINT · innovation helices · Chatham House"}
-              </span>
             </div>
-            <ChevronDown size={14} className="text-[#555] transition-transform group-open:rotate-180 shrink-0" />
-          </summary>
-
-          <div className="px-4 pb-5 pt-2 grid grid-cols-1 md:grid-cols-3 gap-6">
-            {BLOCKS.map((block) => {
-              const Icon = block.icon;
-              return (
-                <article key={block.id} data-method-block={block.id}>
-                  <div className="flex items-center gap-2 mb-3">
-                    <Icon size={11} className="text-[#00FFFF]" />
-                    <h3 className="text-[10px] font-mono uppercase tracking-widest text-[#bbb]">{tr(block.title)}</h3>
-                  </div>
-                  {block.paragraphs.map((p, i) => (
-                    <p key={i} className="text-[11px] text-[#999] leading-relaxed mb-2">{tr(p)}</p>
-                  ))}
-                  {block.items && (
-                    <ul className="mt-2 space-y-1">
-                      {block.items.map((item, i) => (
-                        <li key={i} className="text-[10px] font-mono text-[#777] border-l border-[#00FFFF]/30 pl-2">{tr(item)}</li>
-                      ))}
-                    </ul>
-                  )}
-                </article>
-              );
-            })}
+            <h2 className="text-lg md:text-xl font-bold text-[#e0e0e0] tracking-tight leading-snug">
+              {locale === "pt"
+                ? "Como este dashboard lê a economia das notícias"
+                : "How this dashboard reads the economics of the news"}
+            </h2>
           </div>
+          <a
+            href="https://odin.hubstry.dev/#tese"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 text-[9px] font-mono text-[#00FFFF]/60 hover:text-[#00FFFF] transition-colors"
+          >
+            {locale === "pt" ? "Método completo em odin.hubstry.dev" : "Full method at odin.hubstry.dev"}
+            <ExternalLink size={9} />
+          </a>
+        </div>
 
-          <div className="px-4 pb-4">
-            <a
-              href="https://odin.hubstry.dev/#tese"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 text-[9px] font-mono text-[#00FFFF]/60 hover:text-[#00FFFF] transition-colors"
-            >
-              {locale === "pt" ? "Método completo em odin.hubstry.dev" : "Full method at odin.hubstry.dev"}
-              <ExternalLink size={9} />
-            </a>
-          </div>
-        </details>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {BLOCKS.map((block) => {
+            const Icon = block.icon;
+            return (
+              <article key={block.id} data-method-block={block.id} className="border border-[#00FFFF]/15 bg-[#00FFFF]/[0.03] p-4">
+                <div className="flex items-center gap-2 mb-3">
+                  <Icon size={13} className="text-[#00FFFF]" />
+                  <h3 className="text-[11px] font-mono font-bold uppercase tracking-widest text-[#e0e0e0]">{tr(block.title)}</h3>
+                </div>
+                {block.paragraphs.map((p, i) => (
+                  <p key={i} className="text-[12px] text-[#aaa] leading-relaxed mb-2">{tr(p)}</p>
+                ))}
+                {block.items && (
+                  <ul className="mt-3 space-y-1">
+                    {block.items.map((item, i) => (
+                      <li key={i} className="text-[10px] font-mono text-[#888] border-l-2 border-[#00FFFF]/40 pl-2">{tr(item)}</li>
+                    ))}
+                  </ul>
+                )}
+              </article>
+            );
+          })}
+        </div>
       </div>
     </section>
   );
