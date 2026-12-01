@@ -73,6 +73,9 @@ export default function App() {
       {/* ── 1. NAVBAR ── */}
       <Navbar />
 
+      {/* ── 1b. MÉTODO ODIN: OSINT, hélices da inovação, Chatham House (em destaque, sem recolher) ── */}
+      <MethodSection />
+
       {/* ── 2. CONTEXT BANNER: Geopolitical Economy ── */}
       <RevealSection><ContextBanner /></RevealSection>
 
@@ -117,9 +120,6 @@ export default function App() {
 
       {/* ── 16. BLOCKCHAIN & DIGITAL ASSETS: Market + On-chain + RWA + Tokenized Carbon ── */}
       <RevealSection><BlockchainSection onSourceClick={handleSourceClick} onEmbedClick={handleEmbedClick} /></RevealSection>
-
-      {/* ── 16b. MÉTODO ODIN: OSINT, hélices da inovação, Chatham House (adendo do site) ── */}
-      <RevealSection><MethodSection /></RevealSection>
 
       {/* ── 17. FOOTER ── */}
       <Footer onSourceClick={handleSourceClick} />
