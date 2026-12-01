@@ -19,6 +19,7 @@ import Footer from "@/components/Footer";
 import SourceOverlay from "@/components/SourceOverlay";
 import EmbedOverlay from "@/components/EmbedOverlay";
 import SectionLayers from "@/components/SectionLayers";
+import MethodSection from "@/components/MethodSection";
 import type { Region } from "@/data/regions";
 
 function useScrollReveal() {
@@ -116,6 +117,9 @@ export default function App() {
 
       {/* ── 16. BLOCKCHAIN & DIGITAL ASSETS: Market + On-chain + RWA + Tokenized Carbon ── */}
       <RevealSection><BlockchainSection onSourceClick={handleSourceClick} onEmbedClick={handleEmbedClick} /></RevealSection>
+
+      {/* ── 16b. MÉTODO ODIN: OSINT, hélices da inovação, Chatham House (adendo do site) ── */}
+      <RevealSection><MethodSection /></RevealSection>
 
       {/* ── 17. FOOTER ── */}
       <Footer onSourceClick={handleSourceClick} />
