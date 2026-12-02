@@ -56,18 +56,22 @@ def parse_sidra_number(raw: str) -> float | None:
         return None
 
 
+def _is_yyyymm(period: str) -> bool:
+    return len(period) == 6 and period.isdigit()
+
+
 def _parse_lspa_row(row: dict) -> tuple[str, dict] | None:
     """Uma linha da API SIDRA vira (código do produto, ponto da série)."""
     code = row.get("D4C", "")
     period = row.get("D3C", "")
-    if code not in LSPA_PRODUCTS or len(period) != 6 or not period.isdigit():
+    if code not in LSPA_PRODUCTS or not _is_yyyymm(period):
         return None
     point = {"period": f"{period[:4]}-{period[4:]}", "tonnes": parse_sidra_number(row.get("V", ""))}
     return code, point
 
 
 def _pct_change(latest: dict | None, previous: dict | None) -> float | None:
-    if not latest or not previous or not previous["tonnes"]:
+    if not (latest and previous and previous["tonnes"]):
         return None
     return round((latest["tonnes"] / previous["tonnes"] - 1) * 100, 2)
 
@@ -125,10 +129,16 @@ def _validate_header(payload: dict) -> list[str]:
     return errors
 
 
+def _tonnes_ok(t: float | None) -> bool:
+    if t is None:
+        return True
+    return math.isfinite(t) and 0 < t <= 2e9
+
+
 def _validate_lspa_product(p: dict) -> list[str]:
     errors = []
     t = p.get("latestTonnes")
-    if t is not None and (not math.isfinite(t) or t <= 0 or t > 2e9):
+    if not _tonnes_ok(t):
         errors.append(f"lspa {p.get('name')}: tonelagem fora da faixa ({t})")
     c = p.get("changeVsPreviousEstimatePct")
     if c is not None and abs(c) > 50:
@@ -161,6 +171,10 @@ def _ndvi_in_range(value: float | None) -> bool:
     return value is None or -0.2 <= value <= 1.0
 
 
+def _is_complete(pt: dict) -> bool:
+    return pt.get("current") is not None and pt.get("previousYear") is not None
+
+
 def _validate_ndvi_point(pt: dict) -> list[str]:
     errors = [
         f"ndvi {pt.get('id')}: {label} fora de [-0.2, 1] ({pt.get(label)})"
@@ -168,7 +182,7 @@ def _validate_ndvi_point(pt: dict) -> list[str]:
         if not _ndvi_in_range(pt.get(label))
     ]
     cur, prev = pt.get("current"), pt.get("previousYear")
-    if cur is not None and prev is not None and pt.get("anomaly") != ndvi_anomaly(cur, prev):
+    if _is_complete(pt) and pt.get("anomaly") != ndvi_anomaly(cur, prev):
         errors.append(f"ndvi {pt.get('id')}: anomalia não confere com os valores")
     return errors
 
@@ -179,7 +193,7 @@ def _validate_ndvi(ndvi: list[dict]) -> list[str]:
         errors.append(f"ndvi: esperados {len(NDVI_POINTS)} pontos, vieram {len(ndvi)}")
     for pt in ndvi:
         errors.extend(_validate_ndvi_point(pt))
-    complete = sum(1 for pt in ndvi if pt.get("current") is not None and pt.get("previousYear") is not None)
+    complete = sum(1 for pt in ndvi if _is_complete(pt))
     if complete < 3:
         errors.append(f"ndvi: só {complete} pontos completos (mínimo 3)")
     return errors
