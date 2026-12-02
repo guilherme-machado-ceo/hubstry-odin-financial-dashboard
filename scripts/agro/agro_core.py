@@ -108,50 +108,79 @@ def ndvi_anomaly(current: float | None, previous_year: float | None) -> float | 
     return round(current - previous_year, 4)
 
 
-def validate(payload: dict) -> list[str]:
-    """Gate determinístico. Lista vazia = PASS."""
-    errors: list[str] = []
+def _validate_header(payload: dict) -> list[str]:
+    errors = []
     if payload.get("schemaVersion") != SCHEMA_VERSION:
         errors.append("schemaVersion inesperada")
     for key in ("generatedAt", "sources", "lspa", "ndvi"):
         if key not in payload:
             errors.append(f"campo ausente: {key}")
-    if errors:
-        return errors
+    return errors
 
-    lspa = payload["lspa"]
-    if len(lspa) != len(LSPA_PRODUCTS):
-        errors.append(f"lspa: esperados {len(LSPA_PRODUCTS)} produtos, vieram {len(lspa)}")
-    with_value = [p for p in lspa if p.get("latestTonnes") is not None]
-    if len(with_value) < 5:
-        errors.append(f"lspa: só {len(with_value)} produtos com valor (mínimo 5)")
-    for p in lspa:
-        t = p.get("latestTonnes")
-        if t is not None and (not math.isfinite(t) or t <= 0 or t > 2e9):
-            errors.append(f"lspa {p.get('name')}: tonelagem fora da faixa ({t})")
-        c = p.get("changeVsPreviousEstimatePct")
-        if c is not None and abs(c) > 50:
-            errors.append(f"lspa {p.get('name')}: revisão mensal implausível ({c}%)")
+
+def _validate_lspa_product(p: dict) -> list[str]:
+    errors = []
+    t = p.get("latestTonnes")
+    if t is not None and (not math.isfinite(t) or t <= 0 or t > 2e9):
+        errors.append(f"lspa {p.get('name')}: tonelagem fora da faixa ({t})")
+    c = p.get("changeVsPreviousEstimatePct")
+    if c is not None and abs(c) > 50:
+        errors.append(f"lspa {p.get('name')}: revisão mensal implausível ({c}%)")
+    return errors
+
+
+def _validate_soja(lspa: list[dict]) -> list[str]:
     soja = next((p for p in lspa if p.get("code") == "39443"), None)
     if not soja or soja.get("latestTonnes") is None:
-        errors.append("lspa: soja sem valor")
-    elif not (5e7 <= soja["latestTonnes"] <= 3e8):
-        errors.append(f"lspa: soja fora da faixa plausível ({soja['latestTonnes']})")
+        return ["lspa: soja sem valor"]
+    if not (5e7 <= soja["latestTonnes"] <= 3e8):
+        return [f"lspa: soja fora da faixa plausível ({soja['latestTonnes']})"]
+    return []
 
-    ndvi = payload["ndvi"]
+
+def _validate_lspa(lspa: list[dict]) -> list[str]:
+    errors = []
+    if len(lspa) != len(LSPA_PRODUCTS):
+        errors.append(f"lspa: esperados {len(LSPA_PRODUCTS)} produtos, vieram {len(lspa)}")
+    with_value = sum(1 for p in lspa if p.get("latestTonnes") is not None)
+    if with_value < 5:
+        errors.append(f"lspa: só {with_value} produtos com valor (mínimo 5)")
+    for p in lspa:
+        errors.extend(_validate_lspa_product(p))
+    return errors + _validate_soja(lspa)
+
+
+def _ndvi_in_range(value: float | None) -> bool:
+    return value is None or -0.2 <= value <= 1.0
+
+
+def _validate_ndvi_point(pt: dict) -> list[str]:
+    errors = [
+        f"ndvi {pt.get('id')}: {label} fora de [-0.2, 1] ({pt.get(label)})"
+        for label in ("current", "previousYear")
+        if not _ndvi_in_range(pt.get(label))
+    ]
+    cur, prev = pt.get("current"), pt.get("previousYear")
+    if cur is not None and prev is not None and pt.get("anomaly") != ndvi_anomaly(cur, prev):
+        errors.append(f"ndvi {pt.get('id')}: anomalia não confere com os valores")
+    return errors
+
+
+def _validate_ndvi(ndvi: list[dict]) -> list[str]:
+    errors = []
     if len(ndvi) != len(NDVI_POINTS):
         errors.append(f"ndvi: esperados {len(NDVI_POINTS)} pontos, vieram {len(ndvi)}")
-    ok_points = 0
     for pt in ndvi:
-        cur = pt.get("current")
-        prev = pt.get("previousYear")
-        for label, v in (("current", cur), ("previousYear", prev)):
-            if v is not None and not (-0.2 <= v <= 1.0):
-                errors.append(f"ndvi {pt.get('id')}: {label} fora de [-0.2, 1] ({v})")
-        if cur is not None and prev is not None:
-            ok_points += 1
-            if pt.get("anomaly") != ndvi_anomaly(cur, prev):
-                errors.append(f"ndvi {pt.get('id')}: anomalia não confere com os valores")
-    if ok_points < 3:
-        errors.append(f"ndvi: só {ok_points} pontos completos (mínimo 3)")
+        errors.extend(_validate_ndvi_point(pt))
+    complete = sum(1 for pt in ndvi if pt.get("current") is not None and pt.get("previousYear") is not None)
+    if complete < 3:
+        errors.append(f"ndvi: só {complete} pontos completos (mínimo 3)")
     return errors
+
+
+def validate(payload: dict) -> list[str]:
+    """Gate determinístico. Lista vazia = PASS."""
+    errors = _validate_header(payload)
+    if errors:
+        return errors
+    return _validate_lspa(payload["lspa"]) + _validate_ndvi(payload["ndvi"])

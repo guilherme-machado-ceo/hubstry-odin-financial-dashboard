@@ -149,6 +149,10 @@ def main() -> int:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     OUT_FILE.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
     log(f"PASS — gravado {OUT_FILE}")
+    for p in payload["lspa"]:
+        log(f"  LSPA {p['latestPeriod']} {p['name']}: {p['latestTonnes']} t (revisão {p['changeVsPreviousEstimatePct']}%)")
+    for pt in payload["ndvi"]:
+        log(f"  NDVI {pt['name']} {pt['compositeDate']}: {pt['current']} vs {pt['previousYear']} (anomalia {pt['anomaly']})")
     return 0
 
 
