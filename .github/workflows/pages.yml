@@ -22,6 +22,7 @@ on:
       - "ODIN Data Snapshot"
       - "ODIN Open Markets (dados abertos)"
       - "ODIN AIFS Forecast"
+      - "ODIN Agro (IBGE LSPA + MODIS NDVI)"
     types: [completed]
     branches: [main]
   workflow_dispatch:
