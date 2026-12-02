@@ -56,6 +56,37 @@ def parse_sidra_number(raw: str) -> float | None:
         return None
 
 
+def _parse_lspa_row(row: dict) -> tuple[str, dict] | None:
+    """Uma linha da API SIDRA vira (código do produto, ponto da série)."""
+    code = row.get("D4C", "")
+    period = row.get("D3C", "")
+    if code not in LSPA_PRODUCTS or len(period) != 6 or not period.isdigit():
+        return None
+    point = {"period": f"{period[:4]}-{period[4:]}", "tonnes": parse_sidra_number(row.get("V", ""))}
+    return code, point
+
+
+def _pct_change(latest: dict | None, previous: dict | None) -> float | None:
+    if not latest or not previous or not previous["tonnes"]:
+        return None
+    return round((latest["tonnes"] / previous["tonnes"] - 1) * 100, 2)
+
+
+def _summarize_product(code: str, points: list[dict]) -> dict:
+    points = sorted(points, key=lambda p: p["period"])
+    valid = [p for p in points if p["tonnes"] is not None]
+    latest = valid[-1] if valid else None
+    previous = valid[-2] if len(valid) >= 2 else None
+    return {
+        "code": code,
+        "name": LSPA_PRODUCTS[code],
+        "series": points,
+        "latestPeriod": latest["period"] if latest else None,
+        "latestTonnes": latest["tonnes"] if latest else None,
+        "changeVsPreviousEstimatePct": _pct_change(latest, previous),
+    }
+
+
 def parse_lspa(rows: list[dict]) -> list[dict]:
     """Converte a resposta JSON da API SIDRA (primeira linha = cabeçalho)
     em séries por produto, em ordem cronológica.
@@ -64,34 +95,10 @@ def parse_lspa(rows: list[dict]) -> list[dict]:
     """
     series: dict[str, list[dict]] = {code: [] for code in LSPA_PRODUCTS}
     for row in rows[1:]:
-        code = row.get("D4C", "")
-        if code not in series:
-            continue
-        period = row.get("D3C", "")
-        if len(period) != 6 or not period.isdigit():
-            continue
-        value = parse_sidra_number(row.get("V", ""))
-        series[code].append({"period": f"{period[:4]}-{period[4:]}", "tonnes": value})
-    out = []
-    for code, name in LSPA_PRODUCTS.items():
-        points = sorted(series[code], key=lambda p: p["period"])
-        valid = [p for p in points if p["tonnes"] is not None]
-        latest = valid[-1] if valid else None
-        previous = valid[-2] if len(valid) >= 2 else None
-        change = None
-        if latest and previous and previous["tonnes"]:
-            change = round((latest["tonnes"] / previous["tonnes"] - 1) * 100, 2)
-        out.append(
-            {
-                "code": code,
-                "name": name,
-                "series": points,
-                "latestPeriod": latest["period"] if latest else None,
-                "latestTonnes": latest["tonnes"] if latest else None,
-                "changeVsPreviousEstimatePct": change,
-            }
-        )
-    return out
+        parsed = _parse_lspa_row(row)
+        if parsed:
+            series[parsed[0]].append(parsed[1])
+    return [_summarize_product(code, series[code]) for code in LSPA_PRODUCTS]
 
 
 def ndvi_from_pixels(pixels: list[int]) -> float | None:
