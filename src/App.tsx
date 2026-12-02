@@ -20,6 +20,7 @@ import SourceOverlay from "@/components/SourceOverlay";
 import EmbedOverlay from "@/components/EmbedOverlay";
 import SectionLayers from "@/components/SectionLayers";
 import MethodSection from "@/components/MethodSection";
+import AgroSection from "@/components/AgroSection";
 import type { Region } from "@/data/regions";
 
 function useScrollReveal() {
@@ -114,6 +115,9 @@ export default function App() {
       <RevealSection><ClimateVectorChart onSourceClick={handleSourceClick} onEmbedClick={handleEmbedClick} /></RevealSection>
       {/* ── 14b. AI FORECAST: ECMWF AIFS open data (substituiu o snapshot Earth-2) ── */}
       <RevealSection><Earth2ForecastSection onSourceClick={handleSourceClick} /></RevealSection>
+
+      {/* ── Agro: safra IBGE (LSPA) e NDVI MODIS, coleta semanal (agro.yml) ── */}
+      <RevealSection><AgroSection /></RevealSection>
 
       {/* ── 15. CARBON PRICING & CBAM: EU ETS, CBAM certificates, embedded CO2 ── */}
       <RevealSection><CarbonPricingSection onSourceClick={handleSourceClick} onEmbedClick={handleEmbedClick} /></RevealSection>
