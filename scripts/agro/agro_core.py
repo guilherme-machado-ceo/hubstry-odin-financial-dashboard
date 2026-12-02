@@ -71,7 +71,9 @@ def _parse_lspa_row(row: dict) -> tuple[str, dict] | None:
 
 
 def _pct_change(latest: dict | None, previous: dict | None) -> float | None:
-    if not (latest and previous and previous["tonnes"]):
+    if latest is None or previous is None:
+        return None
+    if not previous["tonnes"]:
         return None
     return round((latest["tonnes"] / previous["tonnes"] - 1) * 100, 2)
 
