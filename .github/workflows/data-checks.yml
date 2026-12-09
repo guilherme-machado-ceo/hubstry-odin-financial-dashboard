@@ -33,3 +33,5 @@ jobs:
         run: node scripts/test-security-baseline.mjs
       - name: Chuva RJ (bootstrap, 24 meses-calendário, lacunas e anomalias)
         run: node scripts/test-rainfall-ui.mjs
+      - name: Panda Bond soberano consistente com a Ed. 019 do ODIN News
+        run: node scripts/test-panda-ed019.mjs

@@ -109,6 +109,16 @@ export default function PandaBondTracker() {
                   <span className="text-[8px] font-mono text-[#333]">
                     {t("panda.verified")} {fmtDate(ev.verifiedAt, locale)}
                   </span>
+                  {ev.odinUrl && (
+                    <a
+                      href={ev.odinUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center gap-1 text-[8px] font-mono text-[#00FFFF]/70 hover:text-[#00FFFF] transition-colors"
+                    >
+                      {t("panda.odinLink")} <ExternalLink size={7} />
+                    </a>
+                  )}
                 </div>
               </div>
 
