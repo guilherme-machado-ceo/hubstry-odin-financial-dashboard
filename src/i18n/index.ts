@@ -30,9 +30,9 @@ const pt: T = {
   },
   banner: {
     tag: "CONTEXTO GEOPOLITICO",
-    headline: "Brasil emite primeiro Panda Bond soberano em CNY 6 bilhões — Marco na saída do financiamento em USD (Dólar Americano)",
-    summary: "Pela primeira vez, o Brasil levanta dívida soberana em yuan chinês (CNY) em vez de dolares (USD). Isso sinaliza uma mudança estrutural: títulos de Moeda Local (ML) substituem instrumentos em dólar, enquanto nações BRICS constroem infraestrutura paralela (CIPS — sistema de pagamentos chinês, NDB — Novo Banco de Desenvolvimento, Bond Connect — conexão entre B3 e bolsa de Xangai).",
-    source: "Fonte", date: "Junho 2025",
+    headline: "Brasil anuncia estreia em Panda Bonds, com oferta de até RMB 5 bilhões",
+    summary: "Em 08/12/2026, o Ministério da Fazenda anunciou a primeira oferta de títulos soberanos brasileiros denominados em renminbi (RMB) no mercado interbancário doméstico chinês: até RMB 5 bilhões, em duas tranches com vencimentos de 3 e 5 anos. Bookbuilding (coleta de ordens que define preço e taxa) previsto para 10/12/2026 e liquidação para 17/12/2026. A operação foi ANUNCIADA, mas ainda NÃO foi executada. O Tesouro declara a intenção de criar uma referência soberana na curva de juros em renminbi. Análise completa na Ed. 019 do ODIN News.",
+    source: "Fonte", date: "9 dez 2026",
   },
   news: {
     title: "INTELIGÊNCIA DE MERCADO: NOTICIAS FINANCEIRAS (SNAPSHOT DIÁRIO)",
@@ -72,7 +72,7 @@ const pt: T = {
     subtitle: "Conteúdo curado: cada item tem fonte primária com URL e data de verificação. Panda Bond = título em yuan (CNY) emitido dentro da China por governo ou empresa estrangeira.",
     marketTitle: "CONTEXTO DE MERCADO",
     statusIssued: "EMITIDO", statusPlanned: "PLANEJADO", statusWatch: "RADAR",
-    verified: "Verificado em", amountTbd: "valor público a definir",
+    verified: "Verificado em", amountTbd: "valor público a definir", odinLink: "Análise ODIN",
   },
   section2: {
     title: "TAMANHO DO MERCADO: BRICS + LATAM LC BONDS (TÍTULOS EM MOEDA LOCAL)",
@@ -186,9 +186,9 @@ const en: T = {
   },
   banner: {
     tag: "GEOPOLITICAL CONTEXT",
-    headline: "Brazil Issues First Sovereign Panda Bond in CNY 6 Billion — Landmark Shift from USD (US Dollar) Financing",
-    summary: "For the first time, Brazil raises sovereign debt denominated in Chinese yuan (CNY) rather than US dollars (USD). This signals a structural shift in emerging market financing: Local Currency (LC) bonds are replacing dollar-denominated instruments as BRICS nations build parallel financial infrastructure (CIPS — Chinese payment system, NDB — New Development Bank, Bond Connect — B3-Shanghai Stock Exchange link).",
-    source: "Source", date: "June 2025",
+    headline: "Brazil announces Panda Bond debut with offering of up to RMB 5 billion",
+    summary: "On Dec 8, 2026, Brazil's Ministry of Finance announced the first offering of Brazilian sovereign bonds denominated in renminbi (RMB) in China's domestic interbank market: up to RMB 5 billion, in two tranches maturing in 3 and 5 years. Bookbuilding (order collection that sets price and rate) is scheduled for Dec 10, 2026, and settlement for Dec 17, 2026. The deal has been ANNOUNCED but NOT yet executed. The Treasury states its intention to set a sovereign benchmark on the renminbi yield curve. Full analysis in ODIN News Ed. 019.",
+    source: "Source", date: "December 9, 2026",
   },
   news: {
     title: "MARKET INTELLIGENCE: FINANCIAL NEWS (DAILY SNAPSHOT)",
@@ -228,7 +228,7 @@ const en: T = {
     subtitle: "Curated content: every item has a primary source with URL and verification date. Panda Bond = yuan (CNY) debt issued inside China by a foreign government or company.",
     marketTitle: "MARKET CONTEXT",
     statusIssued: "ISSUED", statusPlanned: "PLANNED", statusWatch: "WATCH",
-    verified: "Verified", amountTbd: "public amount TBD",
+    verified: "Verified", amountTbd: "public amount TBD", odinLink: "ODIN analysis",
   },
   section2: {
     title: "MARKET SIZE: BRICS + LATAM LC BONDS (LOCAL CURRENCY DENOMINATED DEBT)",
