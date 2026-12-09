@@ -85,5 +85,20 @@ assert(
   "S2-11: trigger workflow_dispatch deve permanecer"
 );
 
+// ── CL-01: rainfall.yml (chuva RJ) ───────────────────────────────────────────
+const rain = await readFile(path.join(root, ".github/workflows/rainfall.yml"), "utf8");
+const rainJob = rain.match(/^  rainfall:[\s\S]*?(?=^  \w|\Z)/m)?.[0] ?? rain;
+const rainCommit = rain.match(/  commit_snapshot:[\s\S]*/)?.[0] ?? "";
+assert(/^permissions:\s*\n\s*contents:\s*read/m.test(rain), "R-1: rainfall.yml deve ter permissions globais contents: read");
+assert(!/contents:\s*write/.test(rainJob), "R-2: job rainfall não deve ter contents: write");
+assert(/permissions:[\s\S]*?contents:\s*read/.test(rainJob), "R-3: job rainfall deve declarar contents: read");
+assert(/permissions:[\s\S]*?contents:\s*write/.test(rainCommit), "R-4: commit_snapshot deve ter contents: write");
+assert(rainCommit.includes("github.event_name != 'pull_request'") && rainCommit.includes("refs/heads/main"), "R-5: commit_snapshot deve excluir PR e restringir ao main");
+assert(rainCommit.includes("needs: rainfall"), "R-6: commit_snapshot deve declarar needs: rainfall");
+assert(rainCommit.includes("validate_rain.py"), "R-7: commit_snapshot deve revalidar com validate_rain.py");
+assert(!rainCommit.includes("pip install"), "R-8: commit_snapshot não deve executar pip install (gate só com biblioteca padrão)");
+assert(rain.includes("pull_request:") && rain.includes("workflow_dispatch"), "R-9: triggers pull_request e workflow_dispatch devem existir");
+assert(!/secrets\./.test(rain), "R-10: rainfall.yml não usa segredos nem chaves");
+
 if (failures) { console.error(`security-baseline: ${failures} falha(s)`); process.exit(1); }
-console.log("ODIN security-baseline: PASS — AIFS (11 verificações)");
+console.log("ODIN security-baseline: PASS — AIFS (11) e chuva RJ (10 verificações)");

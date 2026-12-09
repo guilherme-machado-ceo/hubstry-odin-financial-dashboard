@@ -1,0 +1,5 @@
+# CL-01: só o job de coleta instala isto. O núcleo, os testes e o gate usam
+# apenas a biblioteca padrão (o job commit_snapshot não roda pip install).
+# Versão exata do pyuniplu. As dependências transitivas ficam registradas no
+# artefato pip-freeze.txt da primeira execução; o PR seguinte as fixa aqui.
+pyuniplu==0.1.0
