@@ -23,7 +23,10 @@ As fontes de dados foram conferidas em 09/12/2026:
    - Workflow `rainfall.yml`. O único job com escrita é `commit_snapshot`, que nunca roda em PR e não instala pacotes.
    - JSON estático em `public/data/rainfall-rj.json`, lido por `RainfallSection`.
    - Sem banco, sem armazenamento de objetos, sem chave e sem serviço permanente. Custo esperado: US$ 0, porque o repositório é público.
-3. **Resolução:** só estações diárias (`time_step` = 1440 min). Redes sub-diárias não se misturam no piloto.
+3. **Resolução:** só entram estações com resolução **declarada** de 1440 min (`time_step`), via `rain_core.classify_resolution`. Não há inferência a partir das datas.
+   - Estações sub-diárias ficam fora e são contadas em `scope.subDailyExcluded`.
+   - Estações com `time_step` ausente, vazio ou não numérico, ou sem metadados, ficam fora e são contadas em `scope.unknownResolutionExcluded`.
+   - O gate exige que diárias, sub-diárias e desconhecidas somem o total avaliado. Correção CL01 P1 da revisão do PR #82.
 4. **Total mensal (WMO-No. 1203, seção 4.4.1(c)):** o total só é calculado com todos os dias do mês observados. O ODIN não estima dias faltantes. Leituras acumuladas só seriam aceitas se o dataset as marcasse, e o esquema documentado não traz essa marcação.
 5. **Normal climatológica (WMO-No. 1203, seção 4.4.2):** média de 1991–2020, com pelo menos 80% dos anos válidos (24 de 30). A norma recomenda não aplicar critério de anos consecutivos faltantes para parâmetros que não são extremos, e este ADR segue essa recomendação. O JSON registra `yearsValid` para cada mês.
 6. **Elegibilidade:** a estação só entra com normal válida nos 12 meses.
@@ -35,6 +38,9 @@ As fontes de dados foram conferidas em 09/12/2026:
    - sentinelas e nulos, que viram ausência e nunca zero;
    - negativos, que viram ausência;
    - valores acima do limite físico diário.
+8b. **Rastreabilidade de duplicidades e conflitos (CL01 P2):**
+   - O relatório técnico (`rainfall-report/run-report.json`, artefato do workflow) registra as contagens de integridade por estação (`integrityByStation`) e a concentração nas 10 estações mais afetadas (`integrityHotspots`, com `topShare`). O log da execução também traz a concentração.
+   - Na primeira execução real (PR #82), havia 119.410 duplicidades idênticas e 3.103 dias em conflito. A causa fica para investigação posterior.
 9. **Limites físicos por resolução:** 1825 mm para 24 h (Foc-Foc, La Réunion, 1966) e 9300 mm para 1 mês (Cherrapunji, 1861), ambos recordes mundiais documentados pela WMO, com as fontes no JSON. Um recorde diário nunca valida total mensal. Esses tetos só descartam valores fisicamente impossíveis e não substituem controle de qualidade.
 10. **Território:** a análise é estação por estação. Não há média estadual nem interpolação, e a interface mostra quantas estações passaram nos critérios ("N de M").
 11. **Interface:**
@@ -65,6 +71,15 @@ As fontes de dados foram conferidas em 09/12/2026:
 - Neutras:
   - o esquema real do pyuniplu foi conhecido na primeira execução do workflow no PR;
   - as dependências transitivas ficam registradas no artefato `pip-freeze.txt` e devem ser fixadas em PR próprio.
+
+## Dívida técnica registrada
+
+A revisão do PR #82 (CodeScene) apontou complexidade ciclomática 37 em `fetch_rain.main()` e 27 em `rain_core._validate_station()`. As duas rotinas foram divididas em funções menores, sem mudar a metodologia:
+
+- `Collector.add_year`, `register_metas`, `classify_codes`, `clean_all`, `build` e `write_report`;
+- `_validate_normals`, `_validate_lengths` e `_validate_month`.
+
+O adaptador ao retorno do pyuniplu (`frames_from`, `split_frames`) mantém alternativas defensivas de nomes de coluna. Se uma nova medição do CodeScene ainda apontar complexidade acima do limite do repositório, o ajuste fica para PR próprio.
 
 ## Fora deste ciclo
 

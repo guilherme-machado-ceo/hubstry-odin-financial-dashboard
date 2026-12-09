@@ -11,11 +11,14 @@ independente (Luna, v0.3) e autorização do founder. Série histórica, não al
 ### Adicionado
 - `scripts/rainfall/`: núcleo puro (`rain_core.py`, só biblioteca padrão),
   coleta via pyuniplu (`fetch_rain.py`), gate independente (`validate_rain.py`)
-  e 31 testes offline (`test_rain.py`).
+  e 37 testes offline (`test_rain.py`). Só entram estações com resolução
+  declarada de 1440 min; sub-diárias e de resolução desconhecida são excluídas
+  e contadas. Relatório técnico com duplicidades e conflitos por estação.
 - `.github/workflows/rainfall.yml`: mesmo desenho de permissões do ENSO e do
   Agro; escrita só no job `commit_snapshot`, que nunca roda em PR.
 - `src/components/RainfallSection.tsx` e `src/data/rainfall.ts`: seção PT/EN,
-  24 meses-calendário com lacunas preservadas; sem snapshot, não renderiza.
+  24 meses-calendário com lacunas preservadas; sem snapshot válido (validação
+  estrutural de metadados, avisos, escopo, normais e séries), não renderiza.
 - `scripts/test-rainfall-ui.mjs` (no `data-checks.yml`) e verificações do
   `rainfall.yml` em `scripts/test-security-baseline.mjs`.
 - `docs/adr/0001-rainfall-uniplu-rj.md`.

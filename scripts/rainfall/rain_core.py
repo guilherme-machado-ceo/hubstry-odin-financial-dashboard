@@ -169,6 +169,41 @@ def clean_daily(records, counts: dict | None = None) -> tuple[dict, dict]:
     return days, counts
 
 
+# ── 1b. Resolução temporal (CL01 P1: só estações confirmadas como diárias) ────
+
+def classify_resolution(time_step) -> str:
+    """'daily' só com time_step declarado = 1440 min. Valor ausente, vazio ou
+    não numérico = 'unknown' (excluída e contada à parte). Qualquer outro
+    número = 'subdaily'. Não há inferência a partir das datas."""
+    if time_step is None:
+        return "unknown"
+    try:
+        v = float(str(time_step).strip())
+    except ValueError:
+        return "unknown"
+    if math.isnan(v) or math.isinf(v) or v <= 0:
+        return "unknown"
+    return "daily" if v == DAILY_TIME_STEP_MIN else "subdaily"
+
+
+def integrity_hotspots(per_station: dict, top: int = 10) -> dict:
+    """Distribuição de duplicidades e conflitos por estação (CL01 P2), para
+    que uma concentração anormal em poucas estações não passe despercebida."""
+    out = {}
+    for key in ("duplicatesDropped", "conflictingDays"):
+        total = sum(c.get(key, 0) for c in per_station.values())
+        ranked = sorted(((code, c.get(key, 0)) for code, c in per_station.items() if c.get(key, 0)),
+                        key=lambda x: (-x[1], x[0]))
+        top_sum = sum(n for _, n in ranked[:top])
+        out[key] = {
+            "total": total,
+            "stationsAffected": len(ranked),
+            "topShare": round(top_sum / total, 3) if total else 0.0,
+            "top": [{"code": c, "n": n} for c, n in ranked[:top]],
+        }
+    return out
+
+
 # ── 2. Totais mensais ─────────────────────────────────────────────────────────
 
 def month_index(year: int, month: int) -> int:
@@ -260,7 +295,8 @@ def build_station(meta: dict, days: dict, end_year: int, end_month: int) -> dict
 
 
 def build_payload(stations: list, *, generated_at: str, end_ym: str, evaluated: int,
-                  daily_evaluated: int, integrity: dict, library: dict, networks: list) -> dict:
+                  daily_evaluated: int, integrity: dict, library: dict, networks: list,
+                  sub_daily_excluded: int = 0, unknown_resolution_excluded: int = 0) -> dict:
     stations = sorted(stations, key=lambda s: (-s["monthsValid"], s["code"]))
     return {
         "schemaVersion": SCHEMA_VERSION,
@@ -274,6 +310,8 @@ def build_payload(stations: list, *, generated_at: str, end_ym: str, evaluated: 
             "networks": networks,
             "stationsEvaluated": evaluated,
             "dailyStationsEvaluated": daily_evaluated,
+            "subDailyExcluded": sub_daily_excluded,
+            "unknownResolutionExcluded": unknown_resolution_excluded,
             "stationsEligible": len(stations),
         },
         "method": METHOD,
@@ -295,40 +333,46 @@ def _finite(v) -> bool:
     return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
 
 
-def _validate_station(s: dict, n_months: int) -> list[str]:
-    code = s.get("code")
-    errors = []
-    norm = s.get("normal") or []
+def _validate_normals(code, norm: list) -> list[str]:
     if len(norm) != 12:
         return [f"{code}: normal com {len(norm)} meses (esperado 12)"]
+    errors = []
     for n in norm:
         if not _finite(n.get("mm")) or n["mm"] < 0:
             errors.append(f"{code}: normal do mês {n.get('m')} inválida ({n.get('mm')})")
         if not isinstance(n.get("yearsValid"), int) or n["yearsValid"] < MIN_YEARS:
             errors.append(f"{code}: normal do mês {n.get('m')} com {n.get('yearsValid')} anos (< {MIN_YEARS})")
-    for key in ("p", "anom", "anomPct"):
-        if len(s.get(key) or []) != n_months:
-            errors.append(f"{code}: '{key}' com {len(s.get(key) or [])} meses (esperado {n_months})")
+    return errors
+
+
+def _validate_lengths(code, s: dict, n_months: int) -> list[str]:
+    return [f"{code}: '{key}' com {len(s.get(key) or [])} meses (esperado {n_months})"
+            for key in ("p", "anom", "anomPct") if len(s.get(key) or []) != n_months]
+
+
+def _validate_month(code, i: int, p, a, ap, normal_mm) -> list[str]:
+    where = f"{code} {ym_of(i)}"
+    if p is None:
+        return [] if a is None and ap is None else [f"{where}: mês inválido com anomalia numérica"]
+    if not _finite(p) or p < 0:
+        return [f"{where}: precipitação inválida ({p})"]
+    errors = []
+    if p > PHYSICAL_LIMITS["monthlyMaxMm"]:
+        errors.append(f"{where}: {p} mm acima do limite físico mensal")
+    exp = anomaly(p, normal_mm)
+    if (a, ap) != exp:
+        errors.append(f"{where}: anomalia não confere ({a}, {ap}) ≠ {exp}")
+    return errors
+
+
+def _validate_station(s: dict, n_months: int) -> list[str]:
+    code = s.get("code")
+    norm = s.get("normal") or []
+    errors = _validate_normals(code, norm) or _validate_lengths(code, s, n_months)
     if errors:
         return errors
     for i, (p, a, ap) in enumerate(zip(s["p"], s["anom"], s["anomPct"])):
-        nm = norm[i % 12]["mm"]
-        if p is None:
-            if a is not None or ap is not None:
-                errors.append(f"{code} {ym_of(i)}: mês inválido com anomalia numérica")
-            continue
-        if not _finite(p) or p < 0:
-            errors.append(f"{code} {ym_of(i)}: precipitação inválida ({p})")
-            continue
-        if p > PHYSICAL_LIMITS["monthlyMaxMm"]:
-            errors.append(f"{code} {ym_of(i)}: {p} mm acima do limite físico mensal")
-        exp_a, exp_ap = anomaly(p, nm)
-        if a != exp_a or ap != exp_ap:
-            errors.append(f"{code} {ym_of(i)}: anomalia não confere ({a}, {ap}) ≠ ({exp_a}, {exp_ap})")
-        if a is not None and not _finite(a):
-            errors.append(f"{code} {ym_of(i)}: anomalia não finita")
-        if ap is not None and not _finite(ap):
-            errors.append(f"{code} {ym_of(i)}: anomPct não finita")
+        errors.extend(_validate_month(code, i, p, a, ap, norm[i % 12]["mm"]))
     if sum(1 for p in s["p"] if p is not None) != s.get("monthsValid"):
         errors.append(f"{code}: monthsValid não confere")
     return errors
@@ -365,6 +409,9 @@ def validate(payload: dict) -> list[str]:
         errors.append("stationsEligible não confere com a lista de estações")
     if not (0 < len(stations) <= scope.get("dailyStationsEvaluated", 0) <= scope.get("stationsEvaluated", 0)):
         errors.append("contagens de estações incoerentes (elegíveis ≤ diárias ≤ avaliadas)")
+    parts = [scope.get(k) for k in ("dailyStationsEvaluated", "subDailyExcluded", "unknownResolutionExcluded")]
+    if all(isinstance(x, int) for x in parts) and sum(parts) != scope.get("stationsEvaluated"):
+        errors.append("classificação de resolução não soma o total de estações avaliadas")
     if len({s.get("code") for s in stations}) != len(stations):
         errors.append("códigos de estação duplicados")
     if set(payload["integrity"]) != set(INTEGRITY_KEYS):

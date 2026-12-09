@@ -42,7 +42,10 @@ const anomPct = p.map((_, i) => (i % 12 === 6 ? null : 0));
 p[N - 3] = null; anom[N - 3] = null; anomPct[N - 3] = null;          // out/2025 sem dado completo
 p[N - 2] = 40; anom[N - 2] = -60; anomPct[N - 2] = -60;              // nov/2025 negativa
 const snap = {
-  schemaVersion: 1, generatedAt: "x", dataset: {}, library: {}, method: {}, disclaimer: { pt: "", en: "" }, attribution: "",
+  schemaVersion: 1, generatedAt: "2026-12-09T00:00:00+00:00",
+  dataset: { name: "UNIPLU-BR", doi: "10.5281/zenodo.18883358", url: "https://doi.org/10.5281/zenodo.18883358", license: "CC-BY-4.0", citation: "Lemos et al. (2026)", qualityControl: "" },
+  library: { name: "pyuniplu", version: "0.1.0" }, method: { reference: "1991–2020", monthRule: "", normalRule: "" },
+  disclaimer: { pt: "Série histórica.", en: "Historical series." }, attribution: "Lemos et al. (2026). CC BY 4.0.",
   scope: { uf: "RJ", seriesStart: "1991-01", seriesEnd: "2025-12", networks: [], stationsEvaluated: 2, dailyStationsEvaluated: 1, stationsEligible: 1 },
   stations: [{ code: "X", name: "X", network: null, responsible: null, lat: null, lon: null, monthsValid: N - 1, normal, p, anom, anomPct }],
 };
@@ -52,9 +55,41 @@ assert(m.renderEmpty() === "", "sem snapshot a seção deveria renderizar vazio"
 for (const bad of [undefined, null, {}, { schemaVersion: 1, scope: snap.scope, stations: [] }, "Not Found"]) {
   assert(!m.isRainSnapshot(bad), `snapshot inválido aceito: ${JSON.stringify(bad)}`);
 }
-const short = structuredClone(snap); short.stations[0].p = p.slice(1);
-assert(!m.isRainSnapshot(short), "série com tamanho errado aceita");
 assert(m.isRainSnapshot(snap), "snapshot válido recusado");
+
+// 1b. Snapshots incompletos ou malformados (CL01 P1): cada um deve ser recusado
+const mutations = {
+  "série com tamanho errado": (s) => { s.stations[0].p = s.stations[0].p.slice(1); },
+  "sem dataset": (s) => { delete s.dataset; },
+  "dataset.url ausente": (s) => { delete s.dataset.url; },
+  "dataset.url não https": (s) => { s.dataset.url = "javascript:alert(1)"; },
+  "licença ausente": (s) => { s.dataset.license = ""; },
+  "sem disclaimer": (s) => { delete s.disclaimer; },
+  "disclaimer.en ausente": (s) => { delete s.disclaimer.en; },
+  "disclaimer.pt vazio": (s) => { s.disclaimer.pt = "  "; },
+  "attribution ausente": (s) => { delete s.attribution; },
+  "method.reference ausente": (s) => { s.method = {}; },
+  "seriesEnd malformado": (s) => { s.scope.seriesEnd = "2025-13"; },
+  "stationsEligible incoerente": (s) => { s.scope.stationsEligible = 2; },
+  "normal com 11 meses": (s) => { s.stations[0].normal.pop(); },
+  "normal sem mm": (s) => { delete s.stations[0].normal[3].mm; },
+  "normal fora de ordem": (s) => { s.stations[0].normal[0].m = 2; },
+  "normal negativa": (s) => { s.stations[0].normal[5].mm = -1; },
+  "yearsValid não inteiro": (s) => { s.stations[0].normal[2].yearsValid = "30"; },
+  "estação sem nome": (s) => { s.stations[0].name = ""; },
+  "estação sem código": (s) => { delete s.stations[0].code; },
+  "valor não numérico na série": (s) => { s.stations[0].anom[10] = "0"; },
+  "precipitação negativa": (s) => { s.stations[0].p[10] = -5; },
+  "schemaVersion diferente": (s) => { s.schemaVersion = 2; },
+};
+for (const [label, mutate] of Object.entries(mutations)) {
+  const bad = structuredClone(snap);
+  mutate(bad);
+  assert(!m.isRainSnapshot(bad), `snapshot malformado aceito: ${label}`);
+}
+// NaN/Infinity não sobrevivem ao JSON, mas um objeto em memória também é recusado
+const nan = structuredClone(snap); nan.stations[0].anomPct[3] = Number.NaN;
+assert(!m.isRainSnapshot(nan), "NaN aceito na série");
 
 // 2. Janela de 24 meses-calendário com lacunas preservadas
 const w = m.lastCalendarMonths(snap, snap.stations[0], 24);
@@ -74,4 +109,4 @@ const jul = w.find((x) => x.ym === "2025-07");
 assert(jul && jul.normal === 0 && jul.anomPct === null, "normal zero deveria ter anomPct null");
 
 if (failures) { console.error(`rainfall-ui: ${failures} falha(s)`); process.exit(1); }
-console.log("ODIN rainfall-ui: PASS — bootstrap, janela de 24 meses-calendário, lacunas e anomalias");
+console.log(`ODIN rainfall-ui: PASS — bootstrap, ${Object.keys(mutations).length + 1} snapshots malformados recusados, janela de 24 meses-calendário, lacunas e anomalias`);

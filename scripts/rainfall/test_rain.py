@@ -33,9 +33,10 @@ META = {"code": "02243000", "name": "Teste (RJ)", "network": "Hidroweb", "respon
 def good_payload():
     st = core.build_station(META, full_station_days(), END_Y, END_M)
     return core.build_payload(
-        [st], generated_at="2026-12-09T00:00:00Z", end_ym="2025-12", evaluated=3,
+        [st], generated_at="2026-12-09T00:00:00Z", end_ym="2025-12", evaluated=4,
         daily_evaluated=2, integrity=core.empty_integrity(),
-        library={"name": "pyuniplu", "version": "0.1.0"}, networks=["Hidroweb"])
+        library={"name": "pyuniplu", "version": "0.1.0"}, networks=["Hidroweb"],
+        sub_daily_excluded=1, unknown_resolution_excluded=1)
 
 
 class TestAnomalyTable(unittest.TestCase):
@@ -102,6 +103,41 @@ class TestIntegrity(unittest.TestCase):
         days, c = core.clean_daily([("2019-02-29", 1.0), ("2020-02-29", 1.0), ("lixo", 1.0)])
         self.assertEqual(c["invalidDates"], 2)
         self.assertIn(date(2020, 2, 29), days)
+
+
+class TestResolution(unittest.TestCase):
+    """CL01 P1: só time_step declarado = 1440 é diário; sem inferência."""
+
+    def test_daily(self):
+        for v in (1440, "1440", 1440.0, "1440.0", " 1440 "):
+            self.assertEqual(core.classify_resolution(v), "daily", v)
+
+    def test_subdaily(self):
+        for v in (10, "15", 60, 1439, 2880):
+            self.assertEqual(core.classify_resolution(v), "subdaily", v)
+
+    def test_unknown(self):
+        for v in (None, "", "nan", float("nan"), "diário", 0, -1440, "inf"):
+            self.assertEqual(core.classify_resolution(v), "unknown", v)
+
+
+class TestHotspots(unittest.TestCase):
+    """CL01 P2: distribuição de duplicidades e conflitos por estação."""
+
+    def test_concentration(self):
+        per = {"A": {"duplicatesDropped": 90, "conflictingDays": 0},
+               "B": {"duplicatesDropped": 10, "conflictingDays": 4},
+               "C": {"duplicatesDropped": 0, "conflictingDays": 0}}
+        h = core.integrity_hotspots(per, top=1)
+        self.assertEqual(h["duplicatesDropped"]["total"], 100)
+        self.assertEqual(h["duplicatesDropped"]["stationsAffected"], 2)
+        self.assertEqual(h["duplicatesDropped"]["topShare"], 0.9)
+        self.assertEqual(h["duplicatesDropped"]["top"], [{"code": "A", "n": 90}])
+        self.assertEqual(h["conflictingDays"]["top"], [{"code": "B", "n": 4}])
+
+    def test_empty(self):
+        h = core.integrity_hotspots({})
+        self.assertEqual(h["conflictingDays"], {"total": 0, "stationsAffected": 0, "topShare": 0.0, "top": []})
 
 
 class TestMonthly(unittest.TestCase):
@@ -231,6 +267,11 @@ class TestPayloadAndGate(unittest.TestCase):
         p["stations"] = []
         p["scope"]["stationsEligible"] = 0
         self.assertTrue(any("nenhuma estação" in e for e in core.validate(p)))
+
+    def test_classification_must_add_up(self):
+        p = good_payload()
+        p["scope"]["unknownResolutionExcluded"] = 5
+        self.assertTrue(any("classificação de resolução" in e for e in core.validate(p)))
 
     def test_dumps_roundtrip(self):
         p = good_payload()
