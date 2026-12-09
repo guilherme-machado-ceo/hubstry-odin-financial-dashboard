@@ -3,6 +3,26 @@
 Todas as mudanças notáveis deste projeto são documentadas neste arquivo.
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
+## [CL-01 · Chuva por estação no RJ (experimental)] — 2026-12-09
+
+Piloto do módulo climático (RFC-ODIN-CLIMATE-001), com gate da revisão
+independente (Luna, v0.3) e autorização do founder. Série histórica, não alerta.
+
+### Adicionado
+- `scripts/rainfall/`: núcleo puro (`rain_core.py`, só biblioteca padrão),
+  coleta via pyuniplu (`fetch_rain.py`), gate independente (`validate_rain.py`)
+  e 37 testes offline (`test_rain.py`). Só entram estações com resolução
+  declarada de 1440 min; sub-diárias e de resolução desconhecida são excluídas
+  e contadas. Relatório técnico com duplicidades e conflitos por estação.
+- `.github/workflows/rainfall.yml`: mesmo desenho de permissões do ENSO e do
+  Agro; escrita só no job `commit_snapshot`, que nunca roda em PR.
+- `src/components/RainfallSection.tsx` e `src/data/rainfall.ts`: seção PT/EN,
+  24 meses-calendário com lacunas preservadas; sem snapshot válido (validação
+  estrutural de metadados, avisos, escopo, normais e séries), não renderiza.
+- `scripts/test-rainfall-ui.mjs` (no `data-checks.yml`) e verificações do
+  `rainfall.yml` em `scripts/test-security-baseline.mjs`.
+- `docs/adr/0001-rainfall-uniplu-rj.md`.
+
 ## [Remoção da camada de insights por LLM] — 2026-10-20
 
 Decisão de produto: o ODIN deixa de gerar leituras por modelo de linguagem e de

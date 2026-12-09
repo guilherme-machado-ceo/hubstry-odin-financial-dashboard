@@ -29,5 +29,7 @@ jobs:
         run: node scripts/test-open-markets.mjs
       - name: Credibilidade (selo CBAM, textos duráveis e rodapé)
         run: node scripts/test-credibility.mjs
-      - name: Security baseline (least privilege do AIFS)
+      - name: Security baseline (least privilege do AIFS e da chuva RJ)
         run: node scripts/test-security-baseline.mjs
+      - name: Chuva RJ (bootstrap, 24 meses-calendário, lacunas e anomalias)
+        run: node scripts/test-rainfall-ui.mjs

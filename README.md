@@ -48,6 +48,7 @@ O projeto é *docs-as-code*: decisões (ADRs — Architecture Decision Records),
 | Reservas de ouro | curado estático | World Gold Council (dados FMI IFS) | set/2026 (dados Q4 2025) | fontes e sinais |
 | Vetor petróleo | dados abertos coletados por código + API ao vivo no navegador | EIA via FRED; Yahoo Finance | diária · ao vivo | fontes e sinais |
 | Vetor climático | API ao vivo no navegador | Open-Meteo | ao vivo | — |
+| Chuva por estação · RJ (experimental) | snapshot validado por gate (série histórica) | UNIPLU-BR via pyuniplu (CC BY 4.0) | 1991–2025; normal 1991–2020 | — |
 | Previsão por IA | snapshot validado por gate | ECMWF AIFS (dado aberto, CC BY 4.0) | por disparo do workflow | — |
 | Precificação de carbono | fonte curada versionada + snapshot | Comissão Europeia (CBAM); OWID; Banco Mundial | jul/2026 | — |
 | Blockchain e RWA | snapshot diário + API ao vivo | DefiLlama; mempool.space | diária | — |
@@ -88,6 +89,7 @@ O ODIN usa apenas dados abertos (OSINT — Open Source Intelligence); nenhuma fo
 | BIS, IMF WEO, CEPAL, NDB, CIPS, TCX | Séries de títulos e dívida | curadoria manual em `src/data/*.ts` (status por dado em `dataAudit.ts`) |
 | ECMWF AIFS — Open Data | Previsão meteorológica (modelo de previsão do tempo, não é modelo de linguagem) | snapshot validado por gate, sem chave |
 | NOAA OISST v2.1 (AWS Open Data) | Sinal Niño 3.4 | coleta diária validada por gate, sem chave |
+| UNIPLU-BR (via pyuniplu; Lemos et al., 2026, CC BY 4.0) | Chuva mensal por estação no RJ, normal 1991–2020 e anomalia (série histórica, não alerta) | coleta por PR, disparo manual e trimestral, validada por gate, sem chave |
 
 Nenhuma chave de API é usada nem exposta no navegador.
 
@@ -98,6 +100,7 @@ Nenhuma chave de API é usada nem exposta no navegador.
 - `open-markets.yml` — dados abertos semanais, com gate de qualidade antes de gravar `src/data/generated/open-markets.json`;
 - `aifs-forecast.yml` — previsão ECMWF AIFS 2x/dia, com gate e gravação isolada em `public/data/aifs-forecast.json`;
 - `enso-oisst.yml` — sinal Niño 3.4 diário em `public/data/enso-oisst.json`;
+- `rainfall.yml` — chuva por estação no RJ (UNIPLU-BR), com gate, em `public/data/rainfall-rj.json`. Série histórica: roda no PR (só artefato), por disparo manual e uma vez por trimestre. **Bootstrap:** depois do merge, disparar o workflow uma vez (`workflow_dispatch`); sem esse arquivo, a seção não aparece. Método e decisões em [`docs/adr/0001-rainfall-uniplu-rj.md`](docs/adr/0001-rainfall-uniplu-rj.md);
 - `pages.yml` — publicação no GitHub Pages após os workflows de dados;
 - `data-checks.yml` — testes de dados e interface em todo PR.
 

@@ -21,6 +21,7 @@ import EmbedOverlay from "@/components/EmbedOverlay";
 import SectionLayers from "@/components/SectionLayers";
 import MethodSection from "@/components/MethodSection";
 import AgroSection from "@/components/AgroSection";
+import RainfallSection from "@/components/RainfallSection";
 import type { Region } from "@/data/regions";
 
 function useScrollReveal() {
@@ -115,6 +116,10 @@ export default function App() {
       <RevealSection><ClimateVectorChart onSourceClick={handleSourceClick} onEmbedClick={handleEmbedClick} /></RevealSection>
       {/* ── 14b. AI FORECAST: ECMWF AIFS open data (substituiu o snapshot Earth-2) ── */}
       <RevealSection><Earth2ForecastSection onSourceClick={handleSourceClick} /></RevealSection>
+
+      {/* ── 14c. CHUVA RJ (CL-01, experimental): série histórica UNIPLU-BR por estação (rainfall.yml).
+             Sem snapshot válido, o componente não renderiza nada (bootstrap). ── */}
+      <RainfallSection />
 
       {/* ── Agro: safra IBGE (LSPA) e NDVI MODIS, coleta semanal (agro.yml) ── */}
       <RevealSection><AgroSection /></RevealSection>
