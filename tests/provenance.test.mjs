@@ -128,3 +128,48 @@ test("polling pauses hidden and stops after two consecutive failures", async t =
     assert.equal(calls, 2);
   } finally { stop(); }
 });
+
+import { validQuotes, publishableQuotes, quoteStatus } from "../src/lib/quotes.ts";
+import { fetchQuotes, parsePtax } from "../scripts/fetch-quotes.mjs";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const quoteNow = Date.parse("2026-12-13T12:00:00Z");
+const quoteFixture = { brent: {date:"2026-12-11",value:70}, wti:{date:"2026-12-10",value:65}, ptax:{date:"2026-12-11",value:5.2} };
+test("quotes require all three positive finite observations and real dates", () => {
+  assert.equal(validQuotes(quoteFixture, quoteNow), true);
+  for (const value of [0, -1, Infinity, NaN, "70"]) {
+    assert.equal(validQuotes({...quoteFixture, brent:{date:"2026-12-11",value}}, quoteNow), false);
+  }
+  assert.equal(validQuotes({...quoteFixture, wti:[]}, quoteNow), false);
+  assert.equal(validQuotes({...quoteFixture, ptax:{date:"2026-02-30",value:5}}, quoteNow), false);
+});
+test("quote publication age and display freshness use observation dates", () => {
+  const old = {...quoteFixture, brent:{date:"2026-12-05",value:70}};
+  assert.equal(publishableQuotes(quoteFixture, quoteNow), true);
+  assert.equal(publishableQuotes(old, quoteNow), false);
+  assert.equal(validQuotes(old, quoteNow), true);
+  assert.equal(quoteStatus(old.brent,"snapshot","fresh",quoteNow),"stale");
+  assert.equal(quoteStatus(quoteFixture.brent,"snapshot","fresh",quoteNow),"fresh");
+  assert.equal(quoteStatus(quoteFixture.brent,"snapshot","stale",quoteNow),"stale");
+  assert.equal(quoteStatus(quoteFixture.brent,"fallback","unknown",quoteNow),"fallback");
+});
+test("PTAX parser selects latest valid observation", () => {
+  assert.deepEqual(parsePtax([{data:"11/12/2026",valor:"5.2"},{data:"10/12/2026",valor:"5.1"}]), quoteFixture.ptax);
+  assert.throws(() => parsePtax([]));
+});
+test("failed quote collection preserves previous published bytes", async () => {
+  const dir = await mkdtemp(join(tmpdir(),"odin-quotes-"));
+  const csv = async url => {
+    const id = new URL(url).searchParams.get("id");
+    return "observation_date," + id + "\\n2026-12-11,70".replace("\\n","\n");
+  };
+  try {
+    await fetchQuotes(dir,csv,async()=>[{data:"11/12/2026",valor:"5.2"}],quoteNow);
+    const file = join(dir,"quotes.json");
+    const before = await readFile(file,"utf8");
+    await assert.rejects(fetchQuotes(dir,csv,async()=>[{data:"01/12/2026",valor:"5.2"}],quoteNow));
+    assert.equal(await readFile(file,"utf8"),before);
+  } finally { await rm(dir,{recursive:true,force:true}); }
+});
