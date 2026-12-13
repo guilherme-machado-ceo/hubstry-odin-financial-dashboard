@@ -64,3 +64,18 @@ test("climate loader distinguishes full archive success and full fallback", asyn
   assert.equal(failed.successful.length, 0);
   assert.deepEqual(failed.results, FALLBACK_CLIMATE);
 });
+
+import { environmentFromHost, shouldLoadVercelAnalytics } from "../src/lib/deploymentEnvironment.ts";
+for (const [host, env, enabled] of [
+  ["hubstry-odin-financial-dashboard.vercel.app", "vercel", true],
+  ["odin-preview.vercel.app", "vercel-preview", true],
+  ["odin-data.hubstry.dev", "gcp-cloud-run", false],
+  ["xyz.run.app", "gcp-cloud-run", false],
+  ["hubstry.github.io", "github-pages", false],
+  ["localhost", null, false],
+  ["127.0.0.1", null, false],
+  ["example.org", "other", false],
+]) test("analytics policy: " + host, () => {
+  assert.equal(environmentFromHost(host), env);
+  assert.equal(shouldLoadVercelAnalytics(env), enabled);
+});
