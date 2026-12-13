@@ -91,14 +91,20 @@ export async function loadClimate(locale: string, fetcher: typeof fetch = fetch,
     const startDate = new Date(endDate);
     startDate.setFullYear(startDate.getFullYear() - 1);
     const fmtDate = (d: Date) => d.toISOString().slice(0, 10);
-    for (const station of CLIMATE_STATIONS) {
-      try {
-        results.push(await fetchStation(station, fmtDate(startDate), fmtDate(endDate), fetcher));
-        successful.push(station.city);
-      } catch {
-        const fallback = FALLBACK_CLIMATE.find(c => c.city === station.city);
-        if (fallback) results.push(fallback);
-      }
+    for (let i = 0; i < CLIMATE_STATIONS.length; i += 3) {
+      const batch = CLIMATE_STATIONS.slice(i, i + 3);
+      const settled = await Promise.allSettled(batch.map(station =>
+        fetchStation(station, fmtDate(startDate), fmtDate(endDate), fetcher)));
+      settled.forEach((entry, index) => {
+        const station = batch[index];
+        if (entry.status === "fulfilled") {
+          results.push(entry.value);
+          successful.push(station.city);
+        } else {
+          const fallback = FALLBACK_CLIMATE.find(c => c.city === station.city);
+          if (fallback) results.push(fallback);
+        }
+      });
     }
     if (!results.length) return null;
     return { results, successful, lastUpdated: now.toLocaleString(locale === "pt" ? "pt-BR" : "en-US") };
