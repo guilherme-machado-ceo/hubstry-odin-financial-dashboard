@@ -16,3 +16,30 @@ test("future outside tolerance uses fallback", () => assert.equal(classify(envel
 test("HTML 200 uses fallback without parsing", async t => {t.mock.method(globalThis,"fetch",async()=>new Response("<html></html>",{headers:{"content-type":"text/html"}})); assert.equal((await fetchSnapshot("test.json",fallback,valid)).origin,"fallback");});
 test("timeout uses fallback", async t => {t.mock.method(globalThis,"fetch",async()=>{throw new DOMException("timeout","TimeoutError")}); assert.equal((await fetchSnapshot("test.json",fallback,valid)).origin,"fallback");});
 for (const [count,expected] of [[8,"complete"],[3,"partial"],[0,"fallback"]]) test("climate "+count+"/8",()=>assert.equal(climateIntegrity(Array.from({length:count},(_,i)=>String(i)),8),expected));
+
+import { validCrypto, validStables, validRwa, validOwid, validArchiveSeries } from "../src/lib/snapshotValidators.ts";
+test("crypto validator accepts valid rows and rejects invalid prices", () => {
+  const row = {id:"btc",name:"Bitcoin",symbol:"BTC",priceUsd:10};
+  assert.equal(validCrypto({assets:[row]}),true);
+  assert.equal(validCrypto({assets:[{...row,priceUsd:"10"}]}),false);
+});
+test("stablecoin validator rejects missing total", () => {
+  const assets = [{name:"Tether",symbol:"USDT",mcapUsd:10}];
+  assert.equal(validStables({assets,totalMcapUsd:10}),true);
+  assert.equal(validStables({assets}),false);
+});
+test("RWA validator preserves nullable carbon fields", () => {
+  const row = {name:"RWA",tvlUsd:10,chains:["Ethereum"],category:"credit"};
+  const tokenizedCarbon = [{name:"Carbon",tvlUsd:null,category:null}];
+  assert.equal(validRwa({rwa:[row],tokenizedCarbon}),true);
+  assert.equal(validRwa({rwa:[{...row,category:null}],tokenizedCarbon}),false);
+});
+test("OWID validator rejects malformed points", () => {
+  const row = {code:"BRA",country:"Brazil",points:[[2020,2]]};
+  assert.equal(validOwid({series:[row]}),true);
+  assert.equal(validOwid({series:[{...row,points:[[2020,null]]}]}),false);
+});
+test("archive validator rejects empty, mismatched and nonfinite series", () => {
+  assert.equal(validArchiveSeries([1,2],[3,4]),true);
+  for (const [a,b] of [[[],[]],[[1],[2,3]],[[NaN],[1]],[[1],[null]]]) assert.equal(validArchiveSeries(a,b),false);
+});
