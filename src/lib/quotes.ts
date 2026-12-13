@@ -1,4 +1,5 @@
-export interface Quote { date: string; value: number }
+export interface Quote { date: string; value: number; source?: string }
+export type PartialQuotes = Partial<Quotes>;
 export interface Quotes { brent: Quote; wti: Quote; ptax: Quote }
 export const DAY_MS = 86400000;
 export const QUOTE_KEYS = ["brent", "wti", "ptax"] as const;
@@ -15,19 +16,23 @@ export function validDate(value: unknown): value is string {
 export function validQuote(value: unknown): value is Quote {
   return record(value) && validDate(value.date) && typeof value.value === "number" && Number.isFinite(value.value) && value.value > 0;
 }
-export function validQuotes(value: unknown, now = Date.now()): value is Quotes {
+export function validQuotes(value: unknown, now = Date.now()): value is PartialQuotes {
   if (!record(value)) return false;
-  return QUOTE_KEYS.every(key => {
-    const quote = value[key];
-    return validQuote(quote) && Date.parse(quote.date) <= utcDay(now);
-  });
+  const keys = Object.keys(value);
+  return keys.length > 0 && keys.every(key => QUOTE_KEYS.includes(key as keyof Quotes) && validDatedQuote(value[key], now));
+}
+export function validDatedQuote(value: unknown, now: number): value is Quote {
+  return validQuote(value) && Date.parse(value.date) <= utcDay(now);
 }
 function utcDay(now: number) { return Math.floor(now / DAY_MS) * DAY_MS; }
 export function referenceAge(quote: Quote, now = Date.now()) {
   return (utcDay(now) - Date.parse(quote.date)) / DAY_MS;
 }
-export function publishableQuotes(value: unknown, now = Date.now()): value is Quotes {
-  return validQuotes(value, now) && QUOTE_KEYS.every(key => referenceAge(value[key], now) <= 7);
+export function publishableQuotes(value: unknown, now = Date.now()): value is PartialQuotes {
+  return validQuotes(value, now) && QUOTE_KEYS.every(key => {
+    const quote = value[key];
+    return !quote || referenceAge(quote, now) <= 7;
+  });
 }
 export function quoteStatus(quote: Quote, origin: "snapshot" | "fallback", freshness: "fresh" | "stale" | "unknown", now = Date.now()) {
   if (origin === "fallback") return "fallback";
