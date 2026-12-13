@@ -3,6 +3,7 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContaine
 import { t, getLocale } from "@/i18n";
 import ExportButton from "./ExportButton";
 import { isJsonResponse } from "@/lib/api";
+import { climateIntegrity } from "@/lib/climateProvenance";
 import { Share2, CloudRain, Thermometer, Wind } from "lucide-react";
 
 interface ClimateData {
@@ -93,6 +94,7 @@ export default function ClimateVectorChart({ onSourceClick, onEmbedClick }: Prop
     fetchClimate();
   }, [locale]);
 
+  const integrity = climateIntegrity(observed, CLIMATE_STATIONS.length);
   const jsonData = { climate: data, provenance: data.map(c => ({ city: c.city, origin: observed.includes(c.city) ? "archive-api" : "fallback" })) };
   const riskColors: Record<string, string> = { drought: "#FF8C00", flood: "#4488FF", heat: "#FF4444", storm: "#FF00FF", normal: "#00FF88" };
   const riskLabelsPt: Record<string, string> = { drought: "Seca", flood: "Inundação", heat: "Onda de calor", storm: "Tempestade", normal: "Normal" };
@@ -105,7 +107,7 @@ export default function ClimateVectorChart({ onSourceClick, onEmbedClick }: Prop
           <div>
             <div className="flex items-center gap-2 mb-1">
               <span className="text-[9px] font-mono text-[#888] border border-[#444] px-1.5 py-0.5">
-                {observed.length === 0 ? (locale === "pt" ? "RESERVA" : "FALLBACK") : observed.length === CLIMATE_STATIONS.length ? (locale === "pt" ? "ARQUIVO HISTÓRICO" : "HISTORICAL ARCHIVE") : (locale === "pt" ? "HISTÓRICO PARCIAL" : "PARTIAL ARCHIVE")}
+                {integrity === "fallback" ? (locale === "pt" ? "RESERVA" : "FALLBACK") : integrity === "complete" ? (locale === "pt" ? "ARQUIVO HISTÓRICO" : "HISTORICAL ARCHIVE") : (locale === "pt" ? "HISTÓRICO PARCIAL" : "PARTIAL ARCHIVE")}
                 {" — "}{observed.length}/{CLIMATE_STATIONS.length}
                 {observed.length > 0 && lastUpdated ? " · " + (locale === "pt" ? "consulta: " : "fetched: ") + lastUpdated : ""}
               </span>
