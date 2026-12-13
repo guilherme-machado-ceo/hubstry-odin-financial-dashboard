@@ -43,3 +43,24 @@ test("archive validator rejects empty, mismatched and nonfinite series", () => {
   assert.equal(validArchiveSeries([1,2],[3,4]),true);
   for (const [a,b] of [[[],[]],[[1],[2,3]],[[NaN],[1]],[[1],[null]]]) assert.equal(validArchiveSeries(a,b),false);
 });
+
+import { loadClimate, FALLBACK_CLIMATE } from "../src/lib/loadClimate.ts";
+test("climate loader distinguishes full archive success and full fallback", async () => {
+  const now = new Date("2026-12-13T12:00:00Z");
+  let calls = 0;
+  const full = await loadClimate("en", async () => {
+    calls++;
+    return new Response(JSON.stringify({daily:{temperature_2m_mean:[20],precipitation_sum:[100]}}), {headers:{"content-type":"application/json"}});
+  }, now);
+  assert.equal(calls, 8);
+  assert.equal(full.results.length, 8);
+  assert.equal(full.successful.length, 8);
+  calls = 0;
+  const failed = await loadClimate("en", async () => {
+    calls++;
+    throw new Error("offline");
+  }, now);
+  assert.equal(calls, 8);
+  assert.equal(failed.successful.length, 0);
+  assert.deepEqual(failed.results, FALLBACK_CLIMATE);
+});
