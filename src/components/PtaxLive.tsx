@@ -1,3 +1,4 @@
+import { startPolling } from "@/lib/browserPolling";
 // ============================================================
 // BRL/USD PTAX LIVE — BCB SGS API (sem chave)
 // Endpoint: https://api.bcb.gov.br/dados/serie/bcdata.sgs.10813/dados/ultimos/1?formato=json
@@ -19,6 +20,7 @@ export default function PtaxLive() {
   const [error, setError] = useState(false);
 
   useEffect(() => {
+    let active = true;
     async function fetchPtax() {
       try {
         const res = await fetch(
@@ -28,22 +30,26 @@ export default function PtaxLive() {
         if (!res.ok) throw new Error();
         const json = await res.json();
         const item = json[0];
+        const value = parseFloat(item.valor);
+        if (!Number.isFinite(value) || value <= 0 || typeof item.data !== "string") throw new Error();
+        if (!active) return false;
         setPtax({
-          cotacaoVenda: parseFloat(item.valor),
+          cotacaoVenda: value,
           data: item.data,
           horario: new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }),
         });
         setError(false);
+        return true;
       } catch {
-        setError(true);
+        if (active) { setError(true); setPtax(null); }
+        return false;
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     }
 
-    fetchPtax();
-    const interval = setInterval(fetchPtax, 300000); // refresh every 5 min
-    return () => clearInterval(interval);
+    const stop = startPolling(fetchPtax, 300000);
+    return () => { active = false; stop(); };
   }, []);
 
   // Hardcoded fallback for display consistency

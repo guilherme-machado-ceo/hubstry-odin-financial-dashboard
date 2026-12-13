@@ -79,3 +79,52 @@ for (const [host, env, enabled] of [
   assert.equal(environmentFromHost(host), env);
   assert.equal(shouldLoadVercelAnalytics(env), enabled);
 });
+
+import { startPolling } from "../src/lib/browserPolling.ts";
+test("climate partial success preserves order and caps concurrency at three", async () => {
+  let active = 0, peak = 0, calls = 0;
+  const result = await loadClimate("en", async () => {
+    const index = calls++;
+    peak = Math.max(peak, ++active);
+    await Promise.resolve();
+    active--;
+    if (index % 2) throw new Error("offline");
+    return new Response(JSON.stringify({daily:{temperature_2m_mean:[20],precipitation_sum:[100]}}), {headers:{"content-type":"application/json"}});
+  });
+  assert.equal(peak, 3);
+  assert.equal(calls, 8);
+  assert.equal(result.successful.length, 4);
+  assert.deepEqual(result.results.map(row => row.city), FALLBACK_CLIMATE.map(row => row.city));
+  assert.deepEqual(result.results[1], FALLBACK_CLIMATE[1]);
+});
+
+test("polling pauses hidden and stops after two consecutive failures", async t => {
+  t.mock.timers.enable({apis:["setInterval"]});
+  const visibility = new EventTarget();
+  visibility.visibilityState = "hidden";
+  let calls = 0;
+  const flush = async () => { for (let i=0;i<10;i++) await Promise.resolve(); };
+  const stop = startPolling(async () => { calls++; return false; }, 100, visibility);
+  try {
+    t.mock.timers.tick(500);
+    await flush();
+    assert.equal(calls, 0);
+    visibility.visibilityState = "visible";
+    visibility.dispatchEvent(new Event("visibilitychange"));
+    await flush();
+    assert.equal(calls, 1);
+    visibility.visibilityState = "hidden";
+    visibility.dispatchEvent(new Event("visibilitychange"));
+    t.mock.timers.tick(500);
+    await flush();
+    assert.equal(calls, 1);
+    visibility.visibilityState = "visible";
+    visibility.dispatchEvent(new Event("visibilitychange"));
+    await flush();
+    assert.equal(calls, 2);
+    t.mock.timers.tick(1000);
+    visibility.dispatchEvent(new Event("visibilitychange"));
+    await flush();
+    assert.equal(calls, 2);
+  } finally { stop(); }
+});
