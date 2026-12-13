@@ -7,6 +7,8 @@
 // trocado pela variável VITE_SENTRY_DSN no build.
 // ============================================================
 import * as Sentry from "@sentry/react";
+import { environmentFromHost } from "./deploymentEnvironment";
+export { environmentFromHost } from "./deploymentEnvironment";
 
 const DEFAULT_DSN =
   "https://10271c6df3e8a17bd042f3424c9d981d@o4512527076425728.ingest.us.sentry.io/4512527407906816";
