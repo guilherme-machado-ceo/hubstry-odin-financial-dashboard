@@ -1,6 +1,11 @@
 export interface Quote { date: string; value: number; source?: string }
 export type PartialQuotes = Partial<Quotes>;
 export interface Quotes { brent: Quote; wti: Quote; ptax: Quote }
+export const QUOTE_LIMITS = {
+  brent: { freshness: 10, publication: 14 },
+  wti: { freshness: 10, publication: 14 },
+  ptax: { freshness: 4, publication: 7 },
+} as const;
 export const DAY_MS = 86400000;
 export const QUOTE_KEYS = ["brent", "wti", "ptax"] as const;
 export const PTAX_RESERVE: Quote = { date: "2026-06-25", value: 5.1689 };
@@ -31,12 +36,12 @@ export function referenceAge(quote: Quote, now = Date.now()) {
 export function publishableQuotes(value: unknown, now = Date.now()): value is PartialQuotes {
   return validQuotes(value, now) && QUOTE_KEYS.every(key => {
     const quote = value[key];
-    return !quote || referenceAge(quote, now) <= 7;
+    return !quote || referenceAge(quote, now) <= QUOTE_LIMITS[key].publication;
   });
 }
-export function quoteStatus(quote: Quote, origin: "snapshot" | "fallback", freshness: "fresh" | "stale" | "unknown", now = Date.now()) {
+export function quoteStatus(key: keyof Quotes, quote: Quote, origin: "snapshot" | "fallback", freshness: "fresh" | "stale" | "unknown", now = Date.now()) {
   if (origin === "fallback") return "fallback";
-  return freshness !== "fresh" || referenceAge(quote, now) > 4 ? "stale" : "fresh";
+  return freshness !== "fresh" || referenceAge(quote, now) > QUOTE_LIMITS[key].freshness ? "stale" : "fresh";
 }
 export function quoteLabel(status: ReturnType<typeof quoteStatus>, locale: string) {
   const labels = { fresh: ["SNAPSHOT DIÁRIO", "DAILY SNAPSHOT"], stale: ["SNAPSHOT DEFASADO", "STALE SNAPSHOT"], fallback: ["RESERVA", "FALLBACK"] };
