@@ -130,19 +130,21 @@ test("polling pauses hidden and stops after two consecutive failures", async t =
 });
 
 import { validQuotes, publishableQuotes, quoteStatus } from "../src/lib/quotes.ts";
-import { fetchQuotes, parsePtax } from "../scripts/fetch-quotes.mjs";
+import { fetchQuotes, parsePtax, collectPtax } from "../scripts/fetch-quotes.mjs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const quoteNow = Date.parse("2026-12-13T12:00:00Z");
 const quoteFixture = { brent: {date:"2026-12-11",value:70}, wti:{date:"2026-12-10",value:65}, ptax:{date:"2026-12-11",value:5.2} };
-test("quotes require all three positive finite observations and real dates", () => {
+test("quotes validate present positive finite observations and real dates", () => {
   assert.equal(validQuotes(quoteFixture, quoteNow), true);
   for (const value of [0, -1, Infinity, NaN, "70"]) {
     assert.equal(validQuotes({...quoteFixture, brent:{date:"2026-12-11",value}}, quoteNow), false);
   }
   assert.equal(validQuotes({...quoteFixture, wti:[]}, quoteNow), false);
+  assert.equal(validQuotes({brent:quoteFixture.brent}, quoteNow), true);
+  assert.equal(validQuotes({}, quoteNow), false);
   assert.equal(validQuotes({...quoteFixture, ptax:{date:"2026-02-30",value:5}}, quoteNow), false);
 });
 test("quote publication age and display freshness use observation dates", () => {
@@ -166,10 +168,43 @@ test("failed quote collection preserves previous published bytes", async () => {
     return "observation_date," + id + "\\n2026-12-11,70".replace("\\n","\n");
   };
   try {
-    await fetchQuotes(dir,csv,async()=>[{data:"11/12/2026",valor:"5.2"}],quoteNow);
+    await fetchQuotes(dir,csv,async()=>({value:[{dataHoraCotacao:"2026-12-11 13:00:00",cotacaoCompra:5.2}]}),quoteNow,async()=>{});
     const file = join(dir,"quotes.json");
     const before = await readFile(file,"utf8");
-    await assert.rejects(fetchQuotes(dir,csv,async()=>[{data:"01/12/2026",valor:"5.2"}],quoteNow));
+    await assert.rejects(fetchQuotes(dir,async()=>{throw Error("offline");},async()=>{throw Error("offline");},quoteNow,async()=>{}));
     assert.equal(await readFile(file,"utf8"),before);
+  } finally { await rm(dir,{recursive:true,force:true}); }
+});
+
+test("PTAX retries Olinda before SGS and uses purchase price", async () => {
+  const calls = [];
+  const result = await collectPtax(async (url, timeout) => {
+    calls.push(url);
+    assert.equal(timeout,30000);
+    if (url.includes("olinda")) throw Error("timeout");
+    return [{data:"11/12/2026",valor:"5.2"}];
+  },quoteNow,async()=>{});
+  assert.equal(calls.length,3);
+  assert.ok(calls[0].includes("olinda") && calls[1].includes("olinda") && calls[2].includes("10813"));
+  assert.equal(result.source,"BCB SGS 10813");
+  const primary = await collectPtax(async()=>({value:[{dataHoraCotacao:"2026-12-11 13:00:00",cotacaoCompra:5.2,cotacaoVenda:5.3}]}),quoteNow,async()=>{});
+  assert.equal(primary.value,5.2);
+});
+test("partial publication omits missing PTAX and preserves prior PTAX on later failure", async () => {
+  const dir = await mkdtemp(join(tmpdir(),"odin-partial-"));
+  const csv = async (url,timeout) => {
+    assert.equal(timeout,60000);
+    return "observation_date," + new URL(url).searchParams.get("id") + "\n2026-12-11,70";
+  };
+  const offline = async()=>{throw Error("offline");};
+  const file = join(dir,"quotes.json");
+  try {
+    await fetchQuotes(dir,csv,offline,quoteNow,async()=>{});
+    const partial = JSON.parse(await readFile(file,"utf8"));
+    assert.deepEqual(Object.keys(partial.data).sort(),["brent","wti"]);
+    await fetchQuotes(dir,csv,async()=>({value:[{dataHoraCotacao:"2026-12-11 13:00:00",cotacaoCompra:5.2}]}),quoteNow,async()=>{});
+    const previous = JSON.parse(await readFile(file,"utf8")).data.ptax;
+    await fetchQuotes(dir,csv,offline,quoteNow+86400000,async()=>{});
+    assert.deepEqual(JSON.parse(await readFile(file,"utf8")).data.ptax,previous);
   } finally { await rm(dir,{recursive:true,force:true}); }
 });
