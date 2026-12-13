@@ -41,7 +41,7 @@ export default function OilVectorChart({ onSourceClick, onEmbedClick }: Props) {
         <div className="grid grid-cols-2 gap-px bg-[#1a1a1a] border border-[#222] mb-6">
           {(["brent", "wti"] as const).map(key => {
             const quote = snapshot.data[key];
-            const status = quoteStatus(quote, snapshot.origins[key], snapshot.freshness);
+            const status = quoteStatus(key, quote, snapshot.origins[key], snapshot.freshness);
             return <div key={key} className="bg-[#0a0a0a] p-4 font-mono">
               <div className="text-[10px] text-[#999] uppercase">{key} · {quoteLabel(status, locale)}</div>
               <div className="text-xl text-[#e0e0e0]">{validQuote(quote) ? `US$ ${money(quote.value)}` : "—"}</div>
