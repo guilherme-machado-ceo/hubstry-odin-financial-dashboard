@@ -2,37 +2,9 @@ import { useEffect, useState, useRef } from "react";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from "recharts";
 import { t, getLocale } from "@/i18n";
 import ExportButton from "./ExportButton";
-import { validArchiveSeries } from "@/lib/snapshotValidators";
-import { isJsonResponse } from "@/lib/api";
+import { loadClimate, CLIMATE_STATIONS, FALLBACK_CLIMATE, type ClimateData } from "@/lib/loadClimate";
 import ClimateProvenance from "./ClimateProvenance";
 import { Share2, CloudRain, Thermometer, Wind } from "lucide-react";
-
-interface ClimateData {
-  city: string; cityPt: string; country: string; flag: string;
-  tempAnomaly: number; precipAnomaly: number; riskScore: number; type: string;
-}
-
-const CLIMATE_STATIONS = [
-  { city: "Beijing", cityPt: "Pequim", country: "China", flag: "CN", lat: 39.9, lon: 116.4 },
-  { city: "Moscow", cityPt: "Moscou", country: "Russia", flag: "RU", lat: 55.8, lon: 37.6 },
-  { city: "Mumbai", cityPt: "Bombaim", country: "India", flag: "IN", lat: 19.1, lon: 72.9 },
-  { city: "Brasilia", cityPt: "Brasilia", country: "Brazil", flag: "BR", lat: -15.8, lon: -47.9 },
-  { city: "Johannesburg", cityPt: "Joanesburgo", country: "South Africa", flag: "ZA", lat: -26.2, lon: 28.0 },
-  { city: "Istanbul", cityPt: "Istambul", country: "Turkey", flag: "TR", lat: 41.0, lon: 28.9 },
-  { city: "Warsaw", cityPt: "Varsovia", country: "Poland", flag: "PL", lat: 52.2, lon: 21.0 },
-  { city: "Shanghai", cityPt: "Xangai", country: "China", flag: "CN2", lat: 31.2, lon: 121.5 },
-];
-
-const FALLBACK_CLIMATE: ClimateData[] = [
-  { city: "Beijing", cityPt: "Pequim", country: "China", flag: "CN", tempAnomaly: 1.8, precipAnomaly: -15, riskScore: 45, type: "heat" },
-  { city: "Moscow", cityPt: "Moscou", country: "Russia", flag: "RU", tempAnomaly: 2.4, precipAnomaly: -22, riskScore: 55, type: "drought" },
-  { city: "Mumbai", cityPt: "Bombaim", country: "India", flag: "IN", tempAnomaly: 1.2, precipAnomaly: 18, riskScore: 65, type: "flood" },
-  { city: "Brasilia", cityPt: "Brasilia", country: "Brazil", flag: "BR", tempAnomaly: 1.5, precipAnomaly: -30, riskScore: 72, type: "drought" },
-  { city: "Johannesburg", cityPt: "Joanesburgo", country: "South Africa", flag: "ZA", tempAnomaly: 1.1, precipAnomaly: -12, riskScore: 38, type: "heat" },
-  { city: "Istanbul", cityPt: "Istambul", country: "Turkey", flag: "TR", tempAnomaly: 1.9, precipAnomaly: -18, riskScore: 48, type: "drought" },
-  { city: "Warsaw", cityPt: "Varsovia", country: "Poland", flag: "PL", tempAnomaly: 2.1, precipAnomaly: 8, riskScore: 35, type: "heat" },
-  { city: "Shanghai", cityPt: "Xangai", country: "China", flag: "CN2", tempAnomaly: 1.6, precipAnomaly: 25, riskScore: 58, type: "flood" },
-];
 
 interface Props { onSourceClick: (id: string) => void; onEmbedClick: (id: string) => void; }
 
@@ -44,35 +16,12 @@ export default function ClimateVectorChart({ onSourceClick, onEmbedClick }: Prop
   const locale = getLocale();
 
   useEffect(() => {
-    async function fetchClimate() {
-      try {
-        const results: ClimateData[] = [];
-        const successful: string[] = [];
-        // Janela movel: ultimos 12 meses completos (archive API tem defasagem de ~5 dias)
-        const endDate = new Date();
-        endDate.setDate(endDate.getDate() - 5);
-        const startDate = new Date(endDate);
-        startDate.setFullYear(startDate.getFullYear() - 1);
-        const fmtDate = (d: Date) => d.toISOString().slice(0, 10);
-        for (const station of CLIMATE_STATIONS) {
-          try {
-            results.push(await fetchStation(station, fmtDate(startDate), fmtDate(endDate)));
-            successful.push(station.city);
-          } catch {
-            const fallback = FALLBACK_CLIMATE.find((c) => c.city === station.city);
-            if (fallback) results.push(fallback);
-          }
-        }
-        if (results.length > 0) {
-          setData(results);
-          setObserved(successful);
-          setLastUpdated(new Date().toLocaleString(locale === "pt" ? "pt-BR" : "en-US"));
-        }
-      } catch {
-        // Keep fallback data
-      }
-    }
-    fetchClimate();
+    loadClimate(locale).then(result => {
+      if (!result) return;
+      setData(result.results);
+      setObserved(result.successful);
+      setLastUpdated(result.lastUpdated);
+    });
   }, [locale]);
 
   const jsonData = { climate: data, provenance: data.map(c => ({ city: c.city, origin: observed.includes(c.city) ? "archive-api" : "fallback" })) };
@@ -174,49 +123,3 @@ export default function ClimateVectorChart({ onSourceClick, onEmbedClick }: Prop
   );
 }
 
-function getHistoricalAvg(city: string): number {
-  const avgs: Record<string, number> = { Beijing: 12.5, Moscow: 5.8, Mumbai: 27.2, Brasilia: 21.4, Johannesburg: 16.2, Istanbul: 14.9, Warsaw: 8.6, Shanghai: 17.1 };
-  return avgs[city] || 15;
-}
-function getHistoricalPrecip(city: string): number {
-  const precips: Record<string, number> = { Beijing: 577, Moscow: 707, Mumbai: 2160, Brasilia: 1550, Johannesburg: 713, Istanbul: 819, Warsaw: 550, Shanghai: 1166 };
-  return precips[city] || 700;
-}
-function calculateRiskScore(tempAnomaly: number, precipAnomaly: number): number {
-  return Math.min(Math.abs(tempAnomaly) * 20 + Math.min(Math.abs(precipAnomaly) * 0.8, 50), 100);
-}
-
-async function readArchive(res: Response): Promise<{ temps: number[]; precips: number[] }> {
-  if (!res.ok || !isJsonResponse(res)) throw new Error("Invalid archive response");
-  const json = await res.json();
-  const temps = json.daily?.temperature_2m_mean || [];
-  const precips = json.daily?.precipitation_sum || [];
-  if (!validArchiveSeries(temps, precips)) throw new Error("Invalid archive data");
-  return { temps, precips };
-}
-
-function classifyRisk(score: number, precip: number): string {
-  if (score > 60) return precip > 10 ? "flood" : "drought";
-  return score > 40 ? "heat" : "normal";
-}
-
-async function fetchStation(station: typeof CLIMATE_STATIONS[number], startDate: string, endDate: string): Promise<ClimateData> {
-  const res = await fetch(
-    `https://archive-api.open-meteo.com/v1/archive?latitude=${station.lat}&longitude=${station.lon}&start_date=${startDate}&end_date=${endDate}&daily=temperature_2m_mean,precipitation_sum&timezone=auto`,
-    { signal: AbortSignal.timeout(5000) }
-  );
-  const { temps, precips } = await readArchive(res);
-  const avgTemp = temps.reduce((a: number, b: number) => a + b, 0) / temps.length;
-  const totalPrecip = precips.reduce((a: number, b: number) => a + b, 0);
-  const tempAnomaly = avgTemp - getHistoricalAvg(station.city);
-  const precipAnomaly = ((totalPrecip - getHistoricalPrecip(station.city)) / getHistoricalPrecip(station.city)) * 100;
-  const riskScore = calculateRiskScore(tempAnomaly, precipAnomaly);
-  return {
-    city: station.city, cityPt: station.cityPt, country: station.country, flag: station.flag,
-    tempAnomaly: Math.round(tempAnomaly * 10) / 10,
-    precipAnomaly: Math.round(precipAnomaly),
-    riskScore: Math.round(riskScore),
-    type: classifyRisk(riskScore, precipAnomaly),
-  };
-
-}
