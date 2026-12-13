@@ -11,17 +11,6 @@ import * as Sentry from "@sentry/react";
 const DEFAULT_DSN =
   "https://10271c6df3e8a17bd042f3424c9d981d@o4512527076425728.ingest.us.sentry.io/4512527407906816";
 
-/** Identifica a cópia do dashboard pelo host, para separar no painel do Sentry. */
-function environmentFromHost(host: string): string | null {
-  if (host === "localhost" || host === "127.0.0.1") return null; // dev local: desligado
-  if (host === "odin-data.hubstry.dev" || host.endsWith(".run.app")) return "gcp-cloud-run";
-  if (host.endsWith(".github.io")) return "github-pages";
-  if (host.endsWith(".vercel.app")) {
-    return host === "hubstry-odin-financial-dashboard.vercel.app" ? "vercel" : "vercel-preview";
-  }
-  return "other";
-}
-
 export function initSentry(): void {
   const environment = environmentFromHost(window.location.hostname);
   if (!environment) return;
