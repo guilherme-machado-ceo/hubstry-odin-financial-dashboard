@@ -1,0 +1,18 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { classifySnapshot, fetchSnapshot, CLOCK_SKEW_MS } from "../src/lib/api.ts";
+import { climateIntegrity } from "../src/lib/climateProvenance.ts";
+const now = Date.parse("2026-12-13T12:00:00Z");
+const fallback = { price: 1 };
+const valid = d => typeof d?.price === "number";
+const envelope = offset => ({ data: { price: 2 }, updatedAt: new Date(now + offset).toISOString() });
+const classify = value => classifySnapshot(value, fallback, valid, 3600000, now);
+test("missing data uses fallback", () => assert.equal(classify({updatedAt: envelope(0).updatedAt}).origin, "fallback"));
+test("invalid structure uses fallback", () => assert.equal(classify({...envelope(0), data: {price:"2"}}).origin, "fallback"));
+test("valid snapshot", () => assert.equal(classify(envelope(0)).freshness, "fresh"));
+test("stale snapshot retains provenance", () => {const r=classify(envelope(-3600001)); assert.equal(r.origin,"snapshot"); assert.equal(r.freshness,"stale");});
+test("future within tolerance is accepted with unknown freshness", () => {const r=classify(envelope(CLOCK_SKEW_MS)); assert.equal(r.origin,"snapshot"); assert.equal(r.freshness,"unknown");});
+test("future outside tolerance uses fallback", () => assert.equal(classify(envelope(CLOCK_SKEW_MS+1)).origin,"fallback"));
+test("HTML 200 uses fallback without parsing", async t => {t.mock.method(globalThis,"fetch",async()=>new Response("<html></html>",{headers:{"content-type":"text/html"}})); assert.equal((await fetchSnapshot("test.json",fallback,valid)).origin,"fallback");});
+test("timeout uses fallback", async t => {t.mock.method(globalThis,"fetch",async()=>{throw new DOMException("timeout","TimeoutError")}); assert.equal((await fetchSnapshot("test.json",fallback,valid)).origin,"fallback");});
+for (const [count,expected] of [[8,"complete"],[3,"partial"],[0,"fallback"]]) test("climate "+count+"/8",()=>assert.equal(climateIntegrity(Array.from({length:count},(_,i)=>String(i)),8),expected));
