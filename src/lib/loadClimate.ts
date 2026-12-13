@@ -40,13 +40,20 @@ function calculateRiskScore(tempAnomaly: number, precipAnomaly: number): number 
   return Math.min(Math.abs(tempAnomaly) * 20 + Math.min(Math.abs(precipAnomaly) * 0.8, 50), 100);
 }
 
-async function readArchive(res: Response): Promise<{ temps: number[]; precips: number[] }> {
+function assertArchiveResponse(res: Response): void {
   if (!res.ok || !isJsonResponse(res)) throw new Error("Invalid archive response");
-  const json = await res.json();
+}
+
+function extractSeries(json: { daily?: { temperature_2m_mean?: unknown; precipitation_sum?: unknown } }): { temps: number[]; precips: number[] } {
   const temps = json.daily?.temperature_2m_mean || [];
   const precips = json.daily?.precipitation_sum || [];
   if (!validArchiveSeries(temps, precips)) throw new Error("Invalid archive data");
-  return { temps, precips };
+  return { temps: temps as number[], precips: precips as number[] };
+}
+
+async function readArchive(res: Response): Promise<{ temps: number[]; precips: number[] }> {
+  assertArchiveResponse(res);
+  return extractSeries(await res.json());
 }
 
 function classifyRisk(score: number, precip: number): string {
