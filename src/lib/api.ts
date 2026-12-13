@@ -7,26 +7,36 @@
 export interface SnapshotResult<T> {
   data: T;
   updatedAt: string | null;
-  isLive: boolean;
+  origin: "snapshot" | "fallback";
+  freshness: "fresh" | "stale" | "unknown";
 }
 
-interface SnapshotEnvelope<T> {
-  updatedAt?: string;
-  source?: string;
-  sourceUrl?: string;
-  data: T;
+export function isJsonResponse(res: Response): boolean {
+  const mime = (res.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+  return mime === "application/json" || /^application\/[\w.+-]+\+json$/.test(mime);
 }
 
-/** Lê um snapshot de /public/data com fallback local em caso de falha. */
-export async function fetchSnapshot<T>(file: string, fallback: T, timeoutMs = 6000): Promise<SnapshotResult<T>> {
+export const CLOCK_SKEW_MS = 10 * 60 * 1000;
+
+export function classifySnapshot<T>(json: unknown, fallback: T, validate: (data: unknown) => boolean, maxAgeMs?: number, now = Date.now()): SnapshotResult<T> {
+  const invalid: SnapshotResult<T> = { data: fallback, updatedAt: null, origin: "fallback", freshness: "unknown" };
+  if (!json || typeof json !== "object" || Array.isArray(json)) return invalid;
+  const envelope = json as Record<string, unknown>;
+  if (typeof envelope.updatedAt !== "string" || !/^\d{4}-\d{2}-\d{2}T/.test(envelope.updatedAt)) return invalid;
+  const timestamp = Date.parse(envelope.updatedAt);
+  if (!Number.isFinite(timestamp) || timestamp > now + CLOCK_SKEW_MS || envelope.data == null || !validate(envelope.data)) return invalid;
+  return { data: envelope.data as T, updatedAt: envelope.updatedAt, origin: "snapshot", freshness: maxAgeMs === undefined || timestamp > now ? "unknown" : now - timestamp > maxAgeMs ? "stale" : "fresh" };
+}
+
+/** Lê snapshot com validação de MIME, envelope e estrutura do consumidor. */
+export async function fetchSnapshot<T>(file: string, fallback: T, validate: (data: unknown) => boolean, maxAgeMs?: number, timeoutMs = 6000): Promise<SnapshotResult<T>> {
   try {
-    const base = import.meta.env.BASE_URL || "/";
+    const base = import.meta.env?.BASE_URL || "/";
     const res = await fetch(`${base}data/${file}`, { signal: AbortSignal.timeout(timeoutMs) });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const json = (await res.json()) as SnapshotEnvelope<T>;
-    return { data: json.data ?? fallback, updatedAt: json.updatedAt ?? null, isLive: true };
+    if (!res.ok || !isJsonResponse(res)) throw new Error("Invalid snapshot response");
+    return classifySnapshot(await res.json(), fallback, validate, maxAgeMs);
   } catch {
-    return { data: fallback, updatedAt: null, isLive: false };
+    return { data: fallback, updatedAt: null, origin: "fallback", freshness: "unknown" };
   }
 }
 

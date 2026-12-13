@@ -8,6 +8,7 @@
     "build": "tsc -b && vite build",
     "build:kimi": "tsc -b && vite build",
     "build:github": "tsc -b && VITE_BASE_PATH=/hubstry-odin-financial-dashboard/ vite build",
+    "test": "node --experimental-strip-types --test tests/provenance.test.mjs",
     "lint": "eslint .",
     "preview": "vite preview"
   },
