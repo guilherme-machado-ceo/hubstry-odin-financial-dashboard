@@ -12,19 +12,23 @@ export function startPolling(
     clearInterval(timer);
     timer = undefined;
   }
-  async function tick() {
-    if (stopped || running || failures >= 2) return;
-    if (visibility.visibilityState !== "visible") return;
+  const exhausted = () => failures >= 2;
+  const isVisible = () => visibility.visibilityState === "visible";
+  const canSchedule = () => !stopped && !exhausted() && isVisible();
+  const canTick = () => canSchedule() && !running;
+  async function runAttempt() {
     running = true;
     const ok = await Promise.resolve().then(attempt).catch(() => false);
     running = false;
     failures = ok ? 0 : failures + 1;
-    if (failures >= 2) stopTimer();
+    if (exhausted()) stopTimer();
+  }
+  async function tick() {
+    if (canTick()) await runAttempt();
   }
   function sync() {
     stopTimer();
-    if (stopped || failures >= 2) return;
-    if (visibility.visibilityState !== "visible") return;
+    if (!canSchedule()) return;
     void tick();
     timer = setInterval(tick, intervalMs);
   }
