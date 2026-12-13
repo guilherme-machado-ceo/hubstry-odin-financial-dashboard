@@ -207,7 +207,7 @@ export const SECTION_LAYERS: SectionLayerSpec[] = [
     titlePt: "Visão geral · KPIs e PTAX",
     titleEn: "Overview · KPIs and PTAX",
     mode: "curated",
-    sources: [ref("bis-debt"), ref("cips"), ref("ndb"), ref("bcb-sgs-13762"), dated("bcb-sgs-10813", "BCB SGS 10813 — PTAX", "https://api.bcb.gov.br/dados/serie/bcdata.sgs.10813", PTAX_RESERVE.date)],
+    sources: [ref("bis-debt"), ref("cips"), ref("ndb"), ref("bcb-sgs-13762"), dated("bcb-sgs-10813", "BCB — PTAX Compra", "https://api.bcb.gov.br/dados/serie/bcdata.sgs.10813", PTAX_RESERVE.date)],
     indicators: [
       { labelPt: "Mercado de títulos em moeda local (BRICS + LATAM)", labelEn: "Local-currency bond market (BRICS + LATAM)", valuePt: kpis.lcBondMarketTotal, valueEn: kpis.lcBondMarketTotal, sourceId: "bis-debt", ...A("lc-market-total", "derived") },
       { labelPt: "Throughput do CIPS", labelEn: "CIPS throughput", valuePt: kpis.cipsThroughput, valueEn: kpis.cipsThroughput, sourceId: "cips", ...V("direct") },
@@ -369,6 +369,7 @@ export function getSectionLayers(id: string, region: Region = "all", quotes?: Qu
 
 function quoteReference(source: LayerSource, quotes: Quotes): LayerSource {
   const dates: Record<string, string> = { "bcb-sgs-10813": quotes.ptax.date, "fred-brent": quotes.brent.date, "fred-wti": quotes.wti.date };
+  if (source.id === "bcb-sgs-10813" && quotes.ptax.source === "BCB Olinda PTAX") return { ...source, url: "https://olinda.bcb.gov.br/olinda/servico/PTAX/versao/v1/documentacao", asOf: quotes.ptax.date };
   return { ...source, asOf: dates[source.id] || source.asOf };
 }
 
