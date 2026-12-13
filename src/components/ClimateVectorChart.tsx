@@ -2,8 +2,9 @@ import { useEffect, useState, useRef } from "react";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from "recharts";
 import { t, getLocale } from "@/i18n";
 import ExportButton from "./ExportButton";
+import { validArchiveSeries } from "@/lib/snapshotValidators";
 import { isJsonResponse } from "@/lib/api";
-import { climateIntegrity } from "@/lib/climateProvenance";
+import ClimateProvenance from "./ClimateProvenance";
 import { Share2, CloudRain, Thermometer, Wind } from "lucide-react";
 
 interface ClimateData {
@@ -63,7 +64,7 @@ export default function ClimateVectorChart({ onSourceClick, onEmbedClick }: Prop
             const json = await res.json();
             const temps = json.daily?.temperature_2m_mean || [];
             const precips = json.daily?.precipitation_sum || [];
-            if (!Array.isArray(temps) || !Array.isArray(precips) || temps.length === 0 || temps.length !== precips.length || !temps.every((n: unknown) => typeof n === "number" && Number.isFinite(n)) || !precips.every((n: unknown) => typeof n === "number" && Number.isFinite(n))) throw new Error("Invalid archive data");
+            if (!validArchiveSeries(temps, precips)) throw new Error("Invalid archive data");
             const avgTemp = temps.reduce((a: number, b: number) => a + b, 0) / temps.length;
             const totalPrecip = precips.reduce((a: number, b: number) => a + b, 0);
             const tempAnomaly = avgTemp - getHistoricalAvg(station.city);
@@ -94,7 +95,6 @@ export default function ClimateVectorChart({ onSourceClick, onEmbedClick }: Prop
     fetchClimate();
   }, [locale]);
 
-  const integrity = climateIntegrity(observed, CLIMATE_STATIONS.length);
   const jsonData = { climate: data, provenance: data.map(c => ({ city: c.city, origin: observed.includes(c.city) ? "archive-api" : "fallback" })) };
   const riskColors: Record<string, string> = { drought: "#FF8C00", flood: "#4488FF", heat: "#FF4444", storm: "#FF00FF", normal: "#00FF88" };
   const riskLabelsPt: Record<string, string> = { drought: "Seca", flood: "Inundação", heat: "Onda de calor", storm: "Tempestade", normal: "Normal" };
@@ -106,11 +106,7 @@ export default function ClimateVectorChart({ onSourceClick, onEmbedClick }: Prop
         <div className="flex items-start justify-between mb-6">
           <div>
             <div className="flex items-center gap-2 mb-1">
-              <span className="text-[9px] font-mono text-[#888] border border-[#444] px-1.5 py-0.5">
-                {integrity === "fallback" ? (locale === "pt" ? "RESERVA" : "FALLBACK") : integrity === "complete" ? (locale === "pt" ? "ARQUIVO HISTÓRICO" : "HISTORICAL ARCHIVE") : (locale === "pt" ? "HISTÓRICO PARCIAL" : "PARTIAL ARCHIVE")}
-                {" — "}{observed.length}/{CLIMATE_STATIONS.length}
-                {observed.length > 0 && lastUpdated ? " · " + (locale === "pt" ? "consulta: " : "fetched: ") + lastUpdated : ""}
-              </span>
+              <ClimateProvenance count={observed.length} total={CLIMATE_STATIONS.length} lastUpdated={lastUpdated} />
             </div>
             <h2 className="text-xl font-bold text-[#e0e0e0] tracking-tight">{t("climate.title")}</h2>
             <p className="text-[11px] font-mono text-[#555] mt-1 max-w-2xl leading-relaxed">{t("climate.subtitle")}</p>
