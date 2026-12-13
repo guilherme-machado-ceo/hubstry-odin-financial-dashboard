@@ -39,6 +39,19 @@ export function CarbonBadge({ currentCert, updatedAt }: { currentCert: CbamCertP
   );
 }
 
+function buildOwidChart(owid: OwidSeries[]) {
+  // Série unificada para o LineChart: [{year, BRA, CHN, ...}]
+  const years = [...new Set(owid.flatMap((s) => s.points.map((p) => p[0])))].sort((a, b) => a - b);
+  return years.map((y) => {
+    const row: Record<string, number> = { year: y };
+    for (const s of owid) {
+      const pt = s.points.find((p) => p[0] === y);
+      if (pt) row[s.code] = pt[1];
+    }
+    return row;
+  });
+}
+
 export default function CarbonPricingSection({ onSourceClick, onEmbedClick }: Props) {
   const chartRef = useRef<HTMLDivElement>(null);
   const [owid, setOwid] = useState<OwidSeries[]>(FALLBACK_OWID);
@@ -50,16 +63,7 @@ export default function CarbonPricingSection({ onSourceClick, onEmbedClick }: Pr
       .then((res) => { setOwid(res.data.series); setUpdatedAt(res.updatedAt); });
   }, []);
 
-  // Série unificada para o LineChart: [{year, BRA, CHN, ...}]
-  const years = [...new Set(owid.flatMap((s) => s.points.map((p) => p[0])))].sort((a, b) => a - b);
-  const owidChart = years.map((y) => {
-    const row: Record<string, number> = { year: y };
-    for (const s of owid) {
-      const pt = s.points.find((p) => p[0] === y);
-      if (pt) row[s.code] = pt[1];
-    }
-    return row;
-  });
+  const owidChart = buildOwidChart(owid);
 
   const currentCert = selectLastPublished(CBAM_CERT_PRICES);
   const certChart = CBAM_CERT_PRICES.filter((c) => c.priceEur !== null);
