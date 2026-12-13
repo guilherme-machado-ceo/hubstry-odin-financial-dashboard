@@ -13,6 +13,12 @@ import { fetchSnapshot, formatUpdatedAt } from "@/lib/api";
 import { CBAM_CERT_PRICES, CBAM_TIMELINE, CBAM_SECTORS, CARBON_INSTRUMENTS, FALLBACK_OWID, selectLastPublished, formatBadgeDate, formatBadgePrice } from "@/data/carbonData";
 import type { CbamCertPrice, OwidSeries } from "@/data/carbonData";
 
+function validOwid(value: unknown): boolean {
+  if (!value || typeof value !== "object") return false;
+  const series = (value as { series?: unknown }).series;
+  return Array.isArray(series) && series.length > 0 && series.every(s => s && typeof s.code === "string" && typeof s.country === "string" && Array.isArray(s.points) && s.points.length > 0 && s.points.every((p: unknown) => Array.isArray(p) && p.length === 2 && p.every(n => typeof n === "number" && Number.isFinite(n))));
+}
+
 interface Props { onSourceClick: (id: string) => void; onEmbedClick: (id: string) => void; }
 
 const OWID_COLORS: Record<string, string> = { BRA: "#00FFFF", CHN: "#FF4444", IND: "#FF8C00", USA: "#4488FF", OWID_EU27: "#00FF88" };
@@ -40,7 +46,7 @@ export default function CarbonPricingSection({ onSourceClick, onEmbedClick }: Pr
   const locale = getLocale();
 
   useEffect(() => {
-    fetchSnapshot<{ series: OwidSeries[] }>("owid-co2.json", { series: FALLBACK_OWID })
+    fetchSnapshot<{ series: OwidSeries[] }>("owid-co2.json", { series: FALLBACK_OWID }, validOwid)
       .then((res) => { setOwid(res.data.series); setUpdatedAt(res.updatedAt); });
   }, []);
 
@@ -67,6 +73,7 @@ export default function CarbonPricingSection({ onSourceClick, onEmbedClick }: Pr
           <div>
             <div className="flex items-center gap-2 mb-1">
               <CarbonBadge currentCert={currentCert} updatedAt={updatedAt} />
+              {!updatedAt && <span className="text-[9px] font-mono text-[#888]">OWID: {locale === "pt" ? "RESERVA" : "FALLBACK"}</span>}
             </div>
             <h2 className="text-xl font-bold text-[#e0e0e0] tracking-tight">{t("carbon.title")}</h2>
             <p className="text-[11px] font-mono text-[#555] mt-1 max-w-2xl leading-relaxed">{t("carbon.subtitle")}</p>
