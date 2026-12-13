@@ -2,8 +2,8 @@ import { useEffect, useState, useRef } from "react";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from "recharts";
 import { t, getLocale } from "@/i18n";
 import ExportButton from "./ExportButton";
-import EstBadge from "./EstBadge";
-import { Share2, CloudRain, Thermometer, Wind, Radio } from "lucide-react";
+import { isJsonResponse } from "@/lib/api";
+import { Share2, CloudRain, Thermometer, Wind } from "lucide-react";
 
 interface ClimateData {
   city: string; cityPt: string; country: string; flag: string;
@@ -37,7 +37,7 @@ interface Props { onSourceClick: (id: string) => void; onEmbedClick: (id: string
 export default function ClimateVectorChart({ onSourceClick, onEmbedClick }: Props) {
   const chartRef = useRef<HTMLDivElement>(null);
   const [data, setData] = useState<ClimateData[]>(FALLBACK_CLIMATE);
-  const [isLive, setIsLive] = useState(false);
+  const [observed, setObserved] = useState<string[]>([]);
   const [lastUpdated, setLastUpdated] = useState<string>("");
   const locale = getLocale();
 
@@ -45,6 +45,7 @@ export default function ClimateVectorChart({ onSourceClick, onEmbedClick }: Prop
     async function fetchClimate() {
       try {
         const results: ClimateData[] = [];
+        const successful: string[] = [];
         // Janela movel: ultimos 12 meses completos (archive API tem defasagem de ~5 dias)
         const endDate = new Date();
         endDate.setDate(endDate.getDate() - 5);
@@ -57,10 +58,11 @@ export default function ClimateVectorChart({ onSourceClick, onEmbedClick }: Prop
               `https://archive-api.open-meteo.com/v1/archive?latitude=${station.lat}&longitude=${station.lon}&start_date=${fmtDate(startDate)}&end_date=${fmtDate(endDate)}&daily=temperature_2m_mean,precipitation_sum&timezone=auto`,
               { signal: AbortSignal.timeout(5000) }
             );
-            if (!res.ok) throw new Error();
+            if (!res.ok || !isJsonResponse(res)) throw new Error();
             const json = await res.json();
             const temps = json.daily?.temperature_2m_mean || [];
             const precips = json.daily?.precipitation_sum || [];
+            if (!Array.isArray(temps) || !Array.isArray(precips) || temps.length === 0 || temps.length !== precips.length || !temps.every((n: unknown) => typeof n === "number" && Number.isFinite(n)) || !precips.every((n: unknown) => typeof n === "number" && Number.isFinite(n))) throw new Error("Invalid archive data");
             const avgTemp = temps.reduce((a: number, b: number) => a + b, 0) / temps.length;
             const totalPrecip = precips.reduce((a: number, b: number) => a + b, 0);
             const tempAnomaly = avgTemp - getHistoricalAvg(station.city);
@@ -73,6 +75,7 @@ export default function ClimateVectorChart({ onSourceClick, onEmbedClick }: Prop
               riskScore: Math.round(riskScore),
               type: riskScore > 60 ? (precipAnomaly > 10 ? "flood" : "drought") : riskScore > 40 ? "heat" : "normal",
             });
+            successful.push(station.city);
           } catch {
             const fallback = FALLBACK_CLIMATE.find((c) => c.city === station.city);
             if (fallback) results.push(fallback);
@@ -80,7 +83,7 @@ export default function ClimateVectorChart({ onSourceClick, onEmbedClick }: Prop
         }
         if (results.length > 0) {
           setData(results);
-          setIsLive(true);
+          setObserved(successful);
           setLastUpdated(new Date().toLocaleString(locale === "pt" ? "pt-BR" : "en-US"));
         }
       } catch {
@@ -90,7 +93,7 @@ export default function ClimateVectorChart({ onSourceClick, onEmbedClick }: Prop
     fetchClimate();
   }, [locale]);
 
-  const jsonData = { climate: data };
+  const jsonData = { climate: data, provenance: data.map(c => ({ city: c.city, origin: observed.includes(c.city) ? "archive-api" : "fallback" })) };
   const riskColors: Record<string, string> = { drought: "#FF8C00", flood: "#4488FF", heat: "#FF4444", storm: "#FF00FF", normal: "#00FF88" };
   const riskLabelsPt: Record<string, string> = { drought: "Seca", flood: "Inundação", heat: "Onda de calor", storm: "Tempestade", normal: "Normal" };
   const riskLabelsEn: Record<string, string> = { drought: "Drought", flood: "Flood risk", heat: "Heat wave", storm: "Storm", normal: "Normal" };
@@ -101,15 +104,11 @@ export default function ClimateVectorChart({ onSourceClick, onEmbedClick }: Prop
         <div className="flex items-start justify-between mb-6">
           <div>
             <div className="flex items-center gap-2 mb-1">
-              {isLive ? (
-                <span className="inline-flex items-center gap-1.5 text-[9px] font-mono text-[#00FF88] border border-[#00FF88]/30 px-1.5 py-0.5">
-                  <Radio size={10} className="animate-pulse" />
-                  {locale === "pt" ? "DADOS AO VIVO" : "LIVE DATA"}
-                  {lastUpdated && <span className="text-[#00FF88]/60">— {lastUpdated}</span>}
-                </span>
-              ) : (
-                <EstBadge />
-              )}
+              <span className="text-[9px] font-mono text-[#888] border border-[#444] px-1.5 py-0.5">
+                {observed.length === 0 ? (locale === "pt" ? "RESERVA" : "FALLBACK") : observed.length === CLIMATE_STATIONS.length ? (locale === "pt" ? "ARQUIVO HISTÓRICO" : "HISTORICAL ARCHIVE") : (locale === "pt" ? "HISTÓRICO PARCIAL" : "PARTIAL ARCHIVE")}
+                {" — "}{observed.length}/{CLIMATE_STATIONS.length}
+                {observed.length > 0 && lastUpdated ? " · " + (locale === "pt" ? "consulta: " : "fetched: ") + lastUpdated : ""}
+              </span>
             </div>
             <h2 className="text-xl font-bold text-[#e0e0e0] tracking-tight">{t("climate.title")}</h2>
             <p className="text-[11px] font-mono text-[#555] mt-1 max-w-2xl leading-relaxed">{t("climate.subtitle")}</p>
