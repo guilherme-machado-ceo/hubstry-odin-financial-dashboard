@@ -148,14 +148,14 @@ test("quotes validate present positive finite observations and real dates", () =
   assert.equal(validQuotes({...quoteFixture, ptax:{date:"2026-02-30",value:5}}, quoteNow), false);
 });
 test("quote publication age and display freshness use observation dates", () => {
-  const old = {...quoteFixture, brent:{date:"2026-12-05",value:70}};
+  const old = {...quoteFixture, brent:{date:"2026-11-28",value:70}};
   assert.equal(publishableQuotes(quoteFixture, quoteNow), true);
   assert.equal(publishableQuotes(old, quoteNow), false);
   assert.equal(validQuotes(old, quoteNow), true);
-  assert.equal(quoteStatus(old.brent,"snapshot","fresh",quoteNow),"stale");
-  assert.equal(quoteStatus(quoteFixture.brent,"snapshot","fresh",quoteNow),"fresh");
-  assert.equal(quoteStatus(quoteFixture.brent,"snapshot","stale",quoteNow),"stale");
-  assert.equal(quoteStatus(quoteFixture.brent,"fallback","unknown",quoteNow),"fallback");
+  assert.equal(quoteStatus("brent",old.brent,"snapshot","fresh",quoteNow),"stale");
+  assert.equal(quoteStatus("brent",quoteFixture.brent,"snapshot","fresh",quoteNow),"fresh");
+  assert.equal(quoteStatus("brent",quoteFixture.brent,"snapshot","stale",quoteNow),"stale");
+  assert.equal(quoteStatus("brent",quoteFixture.brent,"fallback","unknown",quoteNow),"fallback");
 });
 test("PTAX parser selects latest valid observation", () => {
   assert.deepEqual(parsePtax([{data:"11/12/2026",valor:"5.2"},{data:"10/12/2026",valor:"5.1"}]), quoteFixture.ptax);
@@ -208,3 +208,16 @@ test("partial publication omits missing PTAX and preserves prior PTAX on later f
     assert.deepEqual(JSON.parse(await readFile(file,"utf8")).data.ptax,previous);
   } finally { await rm(dir,{recursive:true,force:true}); }
 });
+
+for (const [key, fresh, publish] of [["brent",10,14],["wti",10,14],["ptax",4,7]]) {
+  const observation = age => ({date:new Date(quoteNow-age*86400000).toISOString().slice(0,10),value:5});
+  test(key+" freshness boundary",()=>{
+    assert.equal(quoteStatus(key,observation(fresh),"snapshot","fresh",quoteNow),"fresh");
+    assert.equal(quoteStatus(key,observation(fresh+1),"snapshot","fresh",quoteNow),"stale");
+    assert.equal(quoteStatus(key,observation(0),"snapshot","stale",quoteNow),"stale");
+  });
+  test(key+" publication boundary",()=>{
+    assert.equal(publishableQuotes({[key]:observation(publish)},quoteNow),true);
+    assert.equal(publishableQuotes({[key]:observation(publish+1)},quoteNow),false);
+  });
+}

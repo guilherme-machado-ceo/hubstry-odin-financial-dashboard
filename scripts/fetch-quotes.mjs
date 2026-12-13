@@ -1,7 +1,7 @@
 import { readFile, writeFile, rename, mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { readFred } from "./fred-series.mjs";
-import { validQuotes, validQuote, validDatedQuote, referenceAge, DAY_MS } from "../src/lib/quotes.ts";
+import { validQuotes, validQuote, validDatedQuote, referenceAge, DAY_MS, QUOTE_LIMITS } from "../src/lib/quotes.ts";
 
 const BCB = "https://api.bcb.gov.br/dados/serie/bcdata.sgs.10813/dados/ultimos/10?formato=json";
 const OLINDA = "https://olinda.bcb.gov.br/olinda/servico/PTAX/versao/v1/odata/CotacaoDolarPeriodo(dataInicial=@dataInicial,dataFinalCotacao=@dataFinalCotacao)";
@@ -30,8 +30,8 @@ function olindaUrl(now) {
   const date = ms => new Date(ms).toISOString().slice(0,10).split("-").map((v,i,a)=>a[[1,2,0][i]]).join("-");
   return OLINDA + "?@dataInicial='" + date(now-21*DAY_MS) + "'&@dataFinalCotacao='" + date(now) + "'&$format=json";
 }
-function requireRecent(quote, now) {
-  if (!validDatedQuote(quote, now) || referenceAge(quote, now) > 7) throw new Error("Invalid or old observation");
+function requireRecent(key, quote, now) {
+  if (!validDatedQuote(quote, now) || referenceAge(quote, now) > QUOTE_LIMITS[key].publication) throw new Error("Invalid or old observation");
   return quote;
 }
 async function attempt(label, fn) {
@@ -52,18 +52,18 @@ async function retry(label, fn, wait) {
 export async function collectPtax(fetchJson, now, wait = () => new Promise(resolve => setTimeout(resolve, 1500))) {
   try {
     return await retry("ptax Olinda", async () => ({
-      ...requireRecent(parseOlinda(await fetchJson(olindaUrl(now), 30000)), now), source: "BCB Olinda PTAX"
+      ...requireRecent("ptax", parseOlinda(await fetchJson(olindaUrl(now), 30000)), now), source: "BCB Olinda PTAX"
     }), wait);
   } catch {
     return retry("ptax SGS 10813", async () => ({
-      ...requireRecent(parsePtax(await fetchJson(BCB, 30000)), now), source: "BCB SGS 10813"
+      ...requireRecent("ptax", parsePtax(await fetchJson(BCB, 30000)), now), source: "BCB SGS 10813"
     }), wait);
   }
 }
 function collectOil(key, id, fetchText, now) {
   const from = new Date(now - 21 * DAY_MS).toISOString().slice(0,10);
   return attempt(key + " " + id, async () => ({
-    ...requireRecent(latestQuote(await readFred(id, from, url => fetchText(url, 60000))), now), source: "EIA / FRED " + id
+    ...requireRecent(key, latestQuote(await readFred(id, from, url => fetchText(url, 60000))), now), source: "EIA / FRED " + id
   }));
 }
 async function collect(fetchText, fetchJson, now, wait) {

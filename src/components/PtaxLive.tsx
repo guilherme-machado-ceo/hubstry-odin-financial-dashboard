@@ -5,7 +5,7 @@ import { getLocale } from "@/i18n";
 export default function PtaxLive() {
   const snapshot = useDailyQuotes();
   const quote = snapshot.data.ptax;
-  const status = quoteStatus(quote, snapshot.origins.ptax, snapshot.freshness);
+  const status = quoteStatus("ptax", quote, snapshot.origins.ptax, snapshot.freshness);
   return (
     <div className="flex flex-col">
       <span className="text-[9px] font-mono uppercase text-[#999]">BRL/USD PTAX — {getLocale() === "pt" ? "Compra" : "Buy"} · {quoteLabel(status, getLocale())}</span>
