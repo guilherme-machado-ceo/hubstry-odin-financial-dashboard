@@ -8,11 +8,18 @@ import { useEffect, useState, useRef } from "react";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from "recharts";
 import { t, getLocale } from "@/i18n";
 import ExportButton from "./ExportButton";
-import EstBadge from "./EstBadge";
 import { Share2, Radio, Bitcoin, Coins, Layers, Leaf } from "lucide-react";
-import { fetchSnapshot, fetchJson, formatUpdatedAt } from "@/lib/api";
+import { fetchSnapshot, fetchJson, formatUpdatedAt, type SnapshotResult } from "@/lib/api";
 import { FALLBACK_CRYPTO, FALLBACK_STABLECOINS, FALLBACK_RWA } from "@/data/blockchainData";
 import type { CryptoAsset, StablecoinData, RwaData, MempoolFees } from "@/data/blockchainData";
+
+function obj(v: unknown): v is Record<string, unknown> { return !!v && typeof v === "object" && !Array.isArray(v); }
+function num(v: unknown): v is number { return typeof v === "number" && Number.isFinite(v) && v >= 0; }
+function str(v: unknown): v is string { return typeof v === "string" && v.length > 0; }
+function rows(v: unknown, check: (row: Record<string, unknown>) => boolean): boolean { return Array.isArray(v) && v.length > 0 && v.every(row => obj(row) && check(row)); }
+function validCrypto(v: unknown): boolean { return obj(v) && rows(v.assets, a => str(a.id) && str(a.name) && str(a.symbol) && num(a.priceUsd)); }
+function validStables(v: unknown): boolean { return obj(v) && num(v.totalMcapUsd) && rows(v.assets, a => str(a.name) && str(a.symbol) && num(a.mcapUsd)); }
+function validRwa(v: unknown): boolean { return obj(v) && rows(v.rwa, a => str(a.name) && num(a.tvlUsd) && Array.isArray(a.chains) && a.chains.every(str) && str(a.category)) && rows(v.tokenizedCarbon, a => str(a.name) && (a.tvlUsd === null || num(a.tvlUsd)) && (a.category === null || str(a.category))); }
 
 interface Props { onSourceClick: (id: string) => void; onEmbedClick: (id: string) => void; }
 
@@ -32,31 +39,31 @@ export default function BlockchainSection({ onSourceClick, onEmbedClick }: Props
   const [rwaData, setRwaData] = useState<RwaData>(FALLBACK_RWA);
   const [fees, setFees] = useState<MempoolFees | null>(null);
   const [blockHeight, setBlockHeight] = useState<number | null>(null);
-  const [isLive, setIsLive] = useState(false);
-  const [updatedAt, setUpdatedAt] = useState<string | null>(null);
+  const [origins, setOrigins] = useState<Record<string, Pick<SnapshotResult<unknown>, "origin" | "freshness" | "updatedAt">>>({});
+  const record = (key: string, res: SnapshotResult<unknown>) => setOrigins(prev => ({ ...prev, [key]: { origin: res.origin, freshness: res.freshness, updatedAt: res.updatedAt } }));
   const locale = getLocale();
 
   useEffect(() => {
     // Snapshots diários (DefiLlama via GitHub Actions)
-    fetchSnapshot<{ assets: CryptoAsset[] }>("crypto-market.json", { assets: FALLBACK_CRYPTO })
-      .then((res) => { setCrypto(res.data.assets); if (res.isLive) { setIsLive(true); setUpdatedAt(res.updatedAt); } });
-    fetchSnapshot<StablecoinData>("stablecoins.json", FALLBACK_STABLECOINS)
-      .then((res) => setStables(res.data));
-    fetchSnapshot<RwaData>("rwa-protocols.json", FALLBACK_RWA)
-      .then((res) => setRwaData(res.data));
+    fetchSnapshot<{ assets: CryptoAsset[] }>("crypto-market.json", { assets: FALLBACK_CRYPTO }, validCrypto, 36 * 3600000)
+      .then((res) => { setCrypto(res.data.assets); record("crypto", res); });
+    fetchSnapshot<StablecoinData>("stablecoins.json", FALLBACK_STABLECOINS, validStables, 48 * 3600000)
+      .then((res) => { setStables(res.data); record("stablecoins", res); });
+    fetchSnapshot<RwaData>("rwa-protocols.json", FALLBACK_RWA, validRwa, 48 * 3600000)
+      .then((res) => { setRwaData(res.data); record("RWA", res); });
     // Live on-chain (mempool.space — CORS livre, sem chave)
     fetchJson<MempoolFees>("https://mempool.space/api/v1/fees/recommended")
-      .then((f) => { setFees(f); setIsLive(true); })
+      .then((f) => { if (f && Number.isFinite(f.fastestFee)) setFees(f); })
       .catch(() => {});
     fetchJson<number>("https://mempool.space/api/blocks/tip/height")
-      .then((h) => setBlockHeight(h))
+      .then((h) => { if (Number.isInteger(h) && h > 0) setBlockHeight(h); })
       .catch(() => {});
   }, []);
 
   const btc = crypto.find((a) => a.symbol === "BTC");
   const eth = crypto.find((a) => a.symbol === "ETH");
   const stablesChart = [...stables.assets].sort((a, b) => b.mcapUsd - a.mcapUsd).slice(0, 8);
-  const jsonData = { crypto, stablecoins: stables, rwa: rwaData };
+  const jsonData = { crypto, stablecoins: stables, rwa: rwaData, provenance: origins };
 
   return (
     <section id="blockchain" className="border-b border-[#1a1a1a] bg-[#050505]">
@@ -64,15 +71,11 @@ export default function BlockchainSection({ onSourceClick, onEmbedClick }: Props
         <div className="flex items-start justify-between mb-6">
           <div>
             <div className="flex items-center gap-2 mb-1">
-              {isLive ? (
-                <span className="inline-flex items-center gap-1.5 text-[9px] font-mono text-[#00FF88] border border-[#00FF88]/30 px-1.5 py-0.5">
-                  <Radio size={10} className="animate-pulse" />
-                  {locale === "pt" ? "DADOS AO VIVO" : "LIVE DATA"}
-                  {updatedAt && <span className="text-[#00FF88]/60">— {formatUpdatedAt(updatedAt, locale)}</span>}
-                </span>
-              ) : (
-                <EstBadge />
-              )}
+              {["crypto", "stablecoins", "RWA"].map(key => {
+                const status = origins[key];
+                const label = status?.origin !== "snapshot" ? (locale === "pt" ? "RESERVA" : "FALLBACK") : status.freshness === "stale" ? (locale === "pt" ? "SNAPSHOT DEFASADO" : "STALE SNAPSHOT") : "SNAPSHOT";
+                return <span key={key} className="text-[9px] font-mono text-[#888] border border-[#444] px-1.5 py-0.5">{key}: {label}{status?.updatedAt ? " — " + formatUpdatedAt(status.updatedAt, locale) : ""}</span>;
+              })}
             </div>
             <h2 className="text-xl font-bold text-[#e0e0e0] tracking-tight">{t("blockchain.title")}</h2>
             <p className="text-[11px] font-mono text-[#555] mt-1 max-w-2xl leading-relaxed">{t("blockchain.subtitle")}</p>
@@ -114,7 +117,7 @@ export default function BlockchainSection({ onSourceClick, onEmbedClick }: Props
             <div>
               <div className="text-[9px] font-mono text-[#555] uppercase tracking-widest">{t("blockchain.kpiFee")}</div>
               <div className="text-lg font-mono font-bold text-[#00FF88]">{fees ? `${fees.fastestFee} sat/vB` : "—"}</div>
-              <div className="text-[8px] font-mono text-[#444]">mempool.space {fees ? "· live" : ""}</div>
+              <div className="text-[8px] font-mono text-[#444]">mempool.space {fees ? (locale === "pt" ? "· consulta API" : "· API fetch") : ""}</div>
             </div>
           </div>
         </div>
