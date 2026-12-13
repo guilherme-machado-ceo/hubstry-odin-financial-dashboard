@@ -6,6 +6,7 @@ import './index.css'
 import App from './App.tsx'
 import * as Sentry from '@sentry/react'
 import { initSentry } from './lib/sentry'
+import { environmentFromHost, shouldLoadVercelAnalytics } from './lib/deploymentEnvironment'
 
 initSentry()
 
@@ -21,7 +22,7 @@ createRoot(document.getElementById('root')!).render(
       <Sentry.ErrorBoundary fallback={<Fallback />}>
         <App />
       </Sentry.ErrorBoundary>
-      <Analytics />
+      {shouldLoadVercelAnalytics(environmentFromHost(window.location.hostname)) && <Analytics />}
     </BrowserRouter>
   </StrictMode>,
 )
