@@ -1,3 +1,4 @@
+import { startPolling } from "@/lib/browserPolling";
 import { useRef, useEffect, useState } from "react";
 import { Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend, LineChart } from "recharts";
 import { openMarkets, formatDay } from "@/data/openMarkets";
@@ -35,6 +36,7 @@ export default function OilVectorChart({ onSourceClick, onEmbedClick }: Props) {
   const money = (v: number) => v.toLocaleString(locale === "pt" ? "pt-BR" : "en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
   useEffect(() => {
+    let active = true;
     async function fetchLivePrices() {
       try {
         const prices: LivePrice[] = [];
@@ -51,6 +53,7 @@ export default function OilVectorChart({ onSourceClick, onEmbedClick }: Props) {
             const meta = result.meta;
             const current = meta.regularMarketPrice || meta.previousClose;
             const prev = meta.chartPreviousClose || meta.previousClose;
+            if (!Number.isFinite(current) || !Number.isFinite(prev) || prev <= 0 || current <= 0) continue;
             const change = current - prev;
             const changePercent = (change / prev) * 100;
             prices.push({ symbol: ticker.name, price: current, change, changePercent });
@@ -58,18 +61,21 @@ export default function OilVectorChart({ onSourceClick, onEmbedClick }: Props) {
             // Skip failed ticker
           }
         }
+        if (!active) return false;
         if (prices.length > 0) {
           setLivePrices(prices);
           setIsLive(true);
           setLastUpdated(new Date().toLocaleString(locale === "pt" ? "pt-BR" : "en-US"));
+          return true;
         }
       } catch {
         // Keep fallback
       }
+      if (active) { setIsLive(false); setLivePrices([]); setLastUpdated(""); }
+      return false;
     }
-    fetchLivePrices();
-    const interval = setInterval(fetchLivePrices, 60000);
-    return () => clearInterval(interval);
+    const stop = startPolling(fetchLivePrices, 60000);
+    return () => { active = false; stop(); };
   }, [locale]);
 
   return (
