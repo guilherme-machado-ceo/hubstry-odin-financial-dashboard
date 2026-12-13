@@ -6,11 +6,14 @@
 // dos mesmos módulos de dados exibidos pela seção.
 // ============================================================
 import { useEffect, useState } from "react";
+import { useDailyQuotes } from "@/lib/useDailyQuotes";
 import { Layers, ChevronDown, Database, BarChart3, CalendarClock, Radar, Scale, ExternalLink } from "lucide-react";
 import { getLocale, subscribe } from "@/i18n";
 import { getSectionLayers, type LayerSource } from "@/data/sectionLayers";
 import type { Region } from "@/data/regions";
 import { term, termDef, type TermKey } from "@/data/glossary";
+
+const QUOTE_SECTIONS = new Set(["hero", "oil"]);
 
 const L = (locale: string, pt: string, en: string) => (locale === "pt" ? pt : en);
 
@@ -55,7 +58,8 @@ export default function SectionLayers({ id, region = "all" }: { id: string; regi
     const unsub = subscribe(() => forceUpdate((v) => v + 1));
     return () => { unsub(); };
   }, []);
-  const spec = getSectionLayers(id, region);
+  const quotes = useDailyQuotes(QUOTE_SECTIONS.has(id));
+  const spec = getSectionLayers(id, region, quotes.data);
   if (!spec) return null;
   const locale = getLocale();
   const range = referenceRange(spec.sources);
