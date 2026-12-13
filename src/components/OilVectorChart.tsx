@@ -66,7 +66,7 @@ export default function OilVectorChart({ onSourceClick, onEmbedClick }: Props) {
 
         {oil.brent && (
           <p className="mt-2 text-[9px] font-mono text-[#666]" data-oil-latest>
-            {t("oil.latestDaily")}: Brent US$ {money(oil.brent.latest.value)}{oil.wti ? ` · WTI US$ ${money(oil.wti.latest.value)}` : ""} ({formatDay(oil.brent.latest.date, locale)}) · <span data-term="derived">{term("derived", locale)}</span> {locale === "pt" ? "(médias anuais)" : "(annual averages)"} · <span data-term="verified">{term("verified", locale)}</span>
+            {locale === "pt" ? "Referência da série histórica" : "Historical series reference"}: Brent US$ {money(oil.brent.latest.value)} ({formatDay(oil.brent.latest.date, locale)}){oil.wti ? ` · WTI US$ ${money(oil.wti.latest.value)} (${formatDay(oil.wti.latest.date, locale)})` : ""} · <span data-term="derived">{term("derived", locale)}</span> {locale === "pt" ? "(médias anuais)" : "(annual averages)"} · <span data-term="verified">{term("verified", locale)}</span>
           </p>
         )}
         <div className="mt-4 flex items-center justify-between">
