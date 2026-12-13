@@ -29,6 +29,7 @@
 // ============================================================
 import { writeFile, mkdir } from "node:fs/promises";
 import path from "node:path";
+import { readFred } from "./fred-series.mjs";
 
 const OUT = path.join(process.cwd(), "src/data/generated/open-markets.json");
 const METHOD_VERSION = "1.0.0";
@@ -59,11 +60,7 @@ async function fetchText(url) {
 async function fred(id, title) {
   const url = `https://fred.stlouisfed.org/graph/fredgraph.csv?id=${id}&cosd=${FIRST_YEAR - 1}-12-01`;
   try {
-    const text = await fetchText(url);
-    const rows = text.trim().split(/\r?\n/).slice(1).map((l) => l.split(","))
-      .filter(([d, v]) => d && v && v !== "." && !Number.isNaN(Number(v)))
-      .map(([d, v]) => ({ date: d, value: Number(v) }));
-    if (!rows.length) throw new Error("série vazia");
+    const rows = await readFred(id, `${FIRST_YEAR - 1}-12-01`, fetchText);
     seriesMeta[id] = { sourceId: "fred", title, url: `https://fred.stlouisfed.org/series/${id}`, firstDate: rows[0].date, lastDate: rows.at(-1).date, n: rows.length };
     gh("notice", `${id}: ${rows.length} obs, ${rows[0].date} → ${rows.at(-1).date}`);
     return rows;
