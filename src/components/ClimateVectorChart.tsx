@@ -56,27 +56,7 @@ export default function ClimateVectorChart({ onSourceClick, onEmbedClick }: Prop
         const fmtDate = (d: Date) => d.toISOString().slice(0, 10);
         for (const station of CLIMATE_STATIONS) {
           try {
-            const res = await fetch(
-              `https://archive-api.open-meteo.com/v1/archive?latitude=${station.lat}&longitude=${station.lon}&start_date=${fmtDate(startDate)}&end_date=${fmtDate(endDate)}&daily=temperature_2m_mean,precipitation_sum&timezone=auto`,
-              { signal: AbortSignal.timeout(5000) }
-            );
-            if (!res.ok || !isJsonResponse(res)) throw new Error();
-            const json = await res.json();
-            const temps = json.daily?.temperature_2m_mean || [];
-            const precips = json.daily?.precipitation_sum || [];
-            if (!validArchiveSeries(temps, precips)) throw new Error("Invalid archive data");
-            const avgTemp = temps.reduce((a: number, b: number) => a + b, 0) / temps.length;
-            const totalPrecip = precips.reduce((a: number, b: number) => a + b, 0);
-            const tempAnomaly = avgTemp - getHistoricalAvg(station.city);
-            const precipAnomaly = ((totalPrecip - getHistoricalPrecip(station.city)) / getHistoricalPrecip(station.city)) * 100;
-            const riskScore = calculateRiskScore(tempAnomaly, precipAnomaly);
-            results.push({
-              city: station.city, cityPt: station.cityPt, country: station.country, flag: station.flag,
-              tempAnomaly: Math.round(tempAnomaly * 10) / 10,
-              precipAnomaly: Math.round(precipAnomaly),
-              riskScore: Math.round(riskScore),
-              type: riskScore > 60 ? (precipAnomaly > 10 ? "flood" : "drought") : riskScore > 40 ? "heat" : "normal",
-            });
+            results.push(await fetchStation(station, fmtDate(startDate), fmtDate(endDate)));
             successful.push(station.city);
           } catch {
             const fallback = FALLBACK_CLIMATE.find((c) => c.city === station.city);
@@ -204,4 +184,39 @@ function getHistoricalPrecip(city: string): number {
 }
 function calculateRiskScore(tempAnomaly: number, precipAnomaly: number): number {
   return Math.min(Math.abs(tempAnomaly) * 20 + Math.min(Math.abs(precipAnomaly) * 0.8, 50), 100);
+}
+
+async function readArchive(res: Response): Promise<{ temps: number[]; precips: number[] }> {
+  if (!res.ok || !isJsonResponse(res)) throw new Error("Invalid archive response");
+  const json = await res.json();
+  const temps = json.daily?.temperature_2m_mean || [];
+  const precips = json.daily?.precipitation_sum || [];
+  if (!validArchiveSeries(temps, precips)) throw new Error("Invalid archive data");
+  return { temps, precips };
+}
+
+function classifyRisk(score: number, precip: number): string {
+  if (score > 60) return precip > 10 ? "flood" : "drought";
+  return score > 40 ? "heat" : "normal";
+}
+
+async function fetchStation(station: typeof CLIMATE_STATIONS[number], startDate: string, endDate: string): Promise<ClimateData> {
+  const res = await fetch(
+    `https://archive-api.open-meteo.com/v1/archive?latitude=${station.lat}&longitude=${station.lon}&start_date=${startDate}&end_date=${endDate}&daily=temperature_2m_mean,precipitation_sum&timezone=auto`,
+    { signal: AbortSignal.timeout(5000) }
+  );
+  const { temps, precips } = await readArchive(res);
+  const avgTemp = temps.reduce((a: number, b: number) => a + b, 0) / temps.length;
+  const totalPrecip = precips.reduce((a: number, b: number) => a + b, 0);
+  const tempAnomaly = avgTemp - getHistoricalAvg(station.city);
+  const precipAnomaly = ((totalPrecip - getHistoricalPrecip(station.city)) / getHistoricalPrecip(station.city)) * 100;
+  const riskScore = calculateRiskScore(tempAnomaly, precipAnomaly);
+  return {
+    city: station.city, cityPt: station.cityPt, country: station.country, flag: station.flag,
+    tempAnomaly: Math.round(tempAnomaly * 10) / 10,
+    precipAnomaly: Math.round(precipAnomaly),
+    riskScore: Math.round(riskScore),
+    type: classifyRisk(riskScore, precipAnomaly),
+  };
+
 }
