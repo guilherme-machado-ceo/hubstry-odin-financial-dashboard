@@ -13,6 +13,8 @@ import { getSectionLayers, type LayerSource } from "@/data/sectionLayers";
 import type { Region } from "@/data/regions";
 import { term, termDef, type TermKey } from "@/data/glossary";
 
+const QUOTE_SECTIONS = new Set(["hero", "oil"]);
+
 const L = (locale: string, pt: string, en: string) => (locale === "pt" ? pt : en);
 
 function formatAsOf(asOf: string, locale: string): string {
@@ -56,7 +58,7 @@ export default function SectionLayers({ id, region = "all" }: { id: string; regi
     const unsub = subscribe(() => forceUpdate((v) => v + 1));
     return () => { unsub(); };
   }, []);
-  const quotes = useDailyQuotes(id === "hero" || id === "oil");
+  const quotes = useDailyQuotes(QUOTE_SECTIONS.has(id));
   const spec = getSectionLayers(id, region, quotes.data);
   if (!spec) return null;
   const locale = getLocale();
