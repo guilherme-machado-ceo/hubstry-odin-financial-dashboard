@@ -6,6 +6,7 @@
 // ============================================================
 import { writeFile, mkdir } from "node:fs/promises";
 import path from "node:path";
+import { fetchQuotes } from "./fetch-quotes.mjs";
 
 const OUT_DIR = path.resolve(process.cwd(), "public/data");
 const UA = {
@@ -163,4 +164,5 @@ await safe("crypto-market", cryptoMarket);
 await safe("stablecoins", stablecoins);
 await safe("rwa-protocols", rwaProtocols);
 await safe("owid-co2", owidCo2);
+await safe("quotes", () => fetchQuotes(OUT_DIR, fetchText, fetchJson));
 console.log(`Snapshot concluído em ${((Date.now() - startedAt) / 1000).toFixed(1)}s`);
