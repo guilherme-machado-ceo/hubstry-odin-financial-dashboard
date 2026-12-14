@@ -3,6 +3,27 @@
 Todas as mudanças notáveis deste projeto são documentadas neste arquivo.
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
+## [Correção factual · Panda Bond soberano do Brasil] — 2026-12-09
+
+Correção factual P1, com GO técnico da revisão independente (Luna) e
+autorização do founder. Alinha o dashboard à Ed. 019 do ODIN News.
+
+### Corrigido
+- Banner de contexto (`goldOilData.contextBanner`): passa da carta de
+  intenções de junho para o anúncio oficial de 08/12/2026, com a manchete
+  aprovada em PT/EN ("Brasil anuncia estreia em Panda Bonds, com oferta de até
+  RMB 5 bilhões"), status anunciado e não executado, e fonte do Ministério da
+  Fazenda.
+- `i18n` (`banner.*`): remove o texto legado e incorreto "CNY 6 bilhões ·
+  junho de 2025", que não era exibido pelo banner, mas contradizia os fatos.
+
+### Adicionado
+- PandaBondTracker: evento de 08/12/2026 (`planned`): tranches de 3 e 5
+  anos, bookbuilding em 10/12, liquidação em 17/12, rating AAA na escala local
+  chinesa e link para a Ed. 019. O evento de 25/06 (carta de intenções) fica
+  preservado como registro histórico.
+- `scripts/test-panda-ed019.mjs` no `data-checks.yml`.
+
 ## [CL-01 · Chuva por estação no RJ (experimental)] — 2026-12-09
 
 Piloto do módulo climático (RFC-ODIN-CLIMATE-001), com gate da revisão

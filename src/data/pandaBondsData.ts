@@ -2,7 +2,7 @@
 // PANDA BONDS — TRACKER BRASIL ↔ CHINA (CIBM)
 // Conteúdo curado com dogma de proveniência: cada item tem fonte
 // com URL verificável e data de verificação. Nenhuma afirmação
-// factual sem fonte. Verificado em 2026-09-30.
+// factual sem fonte. Verificado em 2026-12-09 (evento de 08/12/2026).
 // ============================================================
 
 export type PandaStatus = "issued" | "planned" | "watch";
@@ -20,9 +20,25 @@ export interface PandaBondEvent {
   source: string;
   sourceUrl: string;
   verifiedAt: string;
+  odinUrl?: string; // edição do ODIN News que analisa o evento, quando houver
 }
 
 export const PANDA_BOND_EVENTS: PandaBondEvent[] = [
+  {
+    id: "brazil-offer-dec-2026",
+    date: "2026-12-08",
+    status: "planned",
+    issuer: "Brasil — Ministério da Fazenda / Tesouro Nacional",
+    amountCnyBn: 5.0,
+    titlePt: "Brasil anuncia estreia em Panda Bonds, com oferta de até RMB 5 bilhões",
+    titleEn: "Brazil announces Panda Bond debut with offering of up to RMB 5 billion",
+    detailPt: "Oferta anunciada, ainda NÃO executada. Duas tranches, com vencimentos de 3 e 5 anos. Bookbuilding previsto para 10/12/2026 e liquidação para 17/12/2026. Coordenador líder: Bank of China. Rating AAA (perspectiva estável) da China Lianhe, na escala local chinesa, sem equivalência automática com a escala internacional. Cupom e volume finais só serão conhecidos após o bookbuilding.",
+    detailEn: "Offering announced, NOT yet executed. Two tranches, maturing in 3 and 5 years. Bookbuilding scheduled for Dec 10, 2026, and settlement for Dec 17, 2026. Lead underwriter: Bank of China. AAA rating (stable outlook) from China Lianhe on the Chinese local scale, with no automatic equivalence to the international scale. Final coupon and size will only be known after bookbuilding.",
+    source: "Ministério da Fazenda",
+    sourceUrl: "https://www.gov.br/fazenda/pt-br/assuntos/noticias/2026/dezembro/brasil-anuncia-emissao-de-titulos-no-mercado-domestico-chines",
+    verifiedAt: "2026-12-09",
+    odinUrl: "https://odin.hubstry.dev/edicoes/odin-ed019-panda-bonds.html",
+  },
   {
     id: "ndb-sep-2026",
     date: "2026-09-08",
