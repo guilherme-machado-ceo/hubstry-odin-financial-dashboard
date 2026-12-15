@@ -1,7 +1,7 @@
 {
   "schemaVersion": "1.0",
   "methodVersion": "1.0.0",
-  "retrievedAt": "2026-12-07T20:09:42.660Z",
+  "retrievedAt": "2026-12-15T02:38:10.480Z",
   "series": {
     "IRLTLT01USM156N": {
       "sourceId": "fred",
@@ -48,64 +48,64 @@
       "title": "Brazilian Reals to U.S. Dollar Spot Exchange Rate (Federal Reserve H.10)",
       "url": "https://fred.stlouisfed.org/series/DEXBZUS",
       "firstDate": "2014-12-01",
-      "lastDate": "2026-11-23",
-      "n": 2993
+      "lastDate": "2026-12-11",
+      "n": 3006
     },
     "DEXMXUS": {
       "sourceId": "fred",
       "title": "Mexican Pesos to U.S. Dollar Spot Exchange Rate (Federal Reserve H.10)",
       "url": "https://fred.stlouisfed.org/series/DEXMXUS",
       "firstDate": "2014-12-01",
-      "lastDate": "2026-11-23",
-      "n": 2993
+      "lastDate": "2026-12-11",
+      "n": 3006
     },
     "DEXINUS": {
       "sourceId": "fred",
       "title": "Indian Rupees to U.S. Dollar Spot Exchange Rate (Federal Reserve H.10)",
       "url": "https://fred.stlouisfed.org/series/DEXINUS",
       "firstDate": "2014-12-01",
-      "lastDate": "2026-11-23",
-      "n": 2993
+      "lastDate": "2026-12-11",
+      "n": 3006
     },
     "DEXCHUS": {
       "sourceId": "fred",
       "title": "Chinese Yuan Renminbi to U.S. Dollar Spot Exchange Rate (Federal Reserve H.10)",
       "url": "https://fred.stlouisfed.org/series/DEXCHUS",
       "firstDate": "2014-12-01",
-      "lastDate": "2026-11-23",
-      "n": 2993
+      "lastDate": "2026-12-11",
+      "n": 3006
     },
     "DEXSFUS": {
       "sourceId": "fred",
       "title": "South African Rand to U.S. Dollar Spot Exchange Rate (Federal Reserve H.10)",
       "url": "https://fred.stlouisfed.org/series/DEXSFUS",
       "firstDate": "2014-12-01",
-      "lastDate": "2026-11-23",
-      "n": 2993
+      "lastDate": "2026-12-11",
+      "n": 3006
     },
     "TRM-COP": {
       "sourceId": "banrep-trm",
       "title": "Tasa Representativa del Mercado (TRM), COP por US$",
       "url": "https://www.datos.gov.co/d/32sa-8pi3",
       "firstDate": "2014-12-02",
-      "lastDate": "2026-12-05",
-      "n": 2844
+      "lastDate": "2026-12-15",
+      "n": 2849
     },
     "DCOILBRENTEU": {
       "sourceId": "fred",
       "title": "Crude Oil Prices: Brent - Europe (EIA)",
       "url": "https://fred.stlouisfed.org/series/DCOILBRENTEU",
       "firstDate": "2014-12-01",
-      "lastDate": "2026-12-01",
-      "n": 3048
+      "lastDate": "2026-12-08",
+      "n": 3053
     },
     "DCOILWTICO": {
       "sourceId": "fred",
       "title": "Crude Oil Prices: West Texas Intermediate (WTI) - Cushing, Oklahoma (EIA)",
       "url": "https://fred.stlouisfed.org/series/DCOILWTICO",
       "firstDate": "2014-12-01",
-      "lastDate": "2026-12-01",
-      "n": 2995
+      "lastDate": "2026-12-08",
+      "n": 3000
     }
   },
   "yieldDifferential": {
@@ -280,11 +280,11 @@
         },
         "ytd": {
           "from": "2026-01-02",
-          "to": "2026-11-23",
-          "n": 224,
-          "vol": 14.2
+          "to": "2026-12-11",
+          "n": 237,
+          "vol": 15.2
         },
-        "lastDate": "2026-11-23"
+        "lastDate": "2026-12-11"
       },
       {
         "code": "MXN",
@@ -308,11 +308,11 @@
         },
         "ytd": {
           "from": "2026-01-02",
-          "to": "2026-11-23",
-          "n": 224,
-          "vol": 9.3
+          "to": "2026-12-11",
+          "n": 237,
+          "vol": 9.4
         },
-        "lastDate": "2026-11-23"
+        "lastDate": "2026-12-11"
       },
       {
         "code": "INR",
@@ -336,11 +336,11 @@
         },
         "ytd": {
           "from": "2026-01-02",
-          "to": "2026-11-23",
-          "n": 224,
-          "vol": 5.5
+          "to": "2026-12-11",
+          "n": 237,
+          "vol": 5.6
         },
-        "lastDate": "2026-11-23"
+        "lastDate": "2026-12-11"
       },
       {
         "code": "CNY",
@@ -364,11 +364,11 @@
         },
         "ytd": {
           "from": "2026-01-02",
-          "to": "2026-11-23",
-          "n": 224,
+          "to": "2026-12-11",
+          "n": 237,
           "vol": 2.1
         },
-        "lastDate": "2026-11-23"
+        "lastDate": "2026-12-11"
       },
       {
         "code": "ZAR",
@@ -392,11 +392,11 @@
         },
         "ytd": {
           "from": "2026-01-02",
-          "to": "2026-11-23",
-          "n": 224,
-          "vol": 12.5
+          "to": "2026-12-11",
+          "n": 237,
+          "vol": 12.4
         },
-        "lastDate": "2026-11-23"
+        "lastDate": "2026-12-11"
       },
       {
         "code": "COP",
@@ -420,11 +420,11 @@
         },
         "ytd": {
           "from": "2026-01-03",
-          "to": "2026-12-05",
-          "n": 218,
-          "vol": 13.9
+          "to": "2026-12-15",
+          "n": 223,
+          "vol": 13.8
         },
-        "lastDate": "2026-12-05"
+        "lastDate": "2026-12-15"
       }
     ],
     "gaps": [
@@ -484,8 +484,8 @@
         "2025": 69.14
       },
       "latest": {
-        "date": "2026-12-01",
-        "value": 98.28
+        "date": "2026-12-08",
+        "value": 101.36
       }
     },
     "wti": {
@@ -504,8 +504,8 @@
         "2025": 65.39
       },
       "latest": {
-        "date": "2026-12-01",
-        "value": 86.72
+        "date": "2026-12-08",
+        "value": 84.21
       }
     }
   },
