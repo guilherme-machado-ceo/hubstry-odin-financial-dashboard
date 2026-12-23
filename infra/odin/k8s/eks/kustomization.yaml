@@ -1,0 +1,14 @@
+# EKS. Exige o driver EBS CSI e uma StorageClass gp3. REGISTRO e VERSAO são trocados no deploy. Nada é criado por este PR.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources: [../base]
+images:
+  - {name: odin-coletor, newName: REGISTRO/odin-coletor, newTag: VERSAO}
+  - {name: odin-coletor-clima, newName: REGISTRO/odin-coletor-clima, newTag: VERSAO}
+  - {name: odin-coletor-chuva, newName: REGISTRO/odin-coletor-chuva, newTag: VERSAO}
+  - {name: odin-carga, newName: REGISTRO/odin-carga, newTag: VERSAO}
+patches:
+  - target: {kind: StatefulSet, name: postgres}
+    patch: '[{"op": "add", "path": "/spec/volumeClaimTemplates/0/spec/storageClassName", "value": "gp3"}]'
+  - target: {kind: PersistentVolumeClaim, name: backup}
+    patch: '[{"op": "add", "path": "/spec/storageClassName", "value": "gp3"}]'
