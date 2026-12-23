@@ -181,8 +181,9 @@ class Periodo(NamedTuple):
 
 def _por_horario(execucoes: list[dict], coletor: str, periodo: Periodo) -> dict[str, list[dict]]:
     grupos: dict[str, list[dict]] = {}
-    for e in execucoes:
-        if e["coletor"] == coletor and e["agendado_para"] and periodo.vale(quando(e["agendado_para"])):
+    agendadas = [e for e in execucoes if e["coletor"] == coletor and e["agendado_para"]]
+    for e in agendadas:
+        if periodo.vale(quando(e["agendado_para"])):
             grupos.setdefault(e["agendado_para"], []).append(e)
     return grupos
 
