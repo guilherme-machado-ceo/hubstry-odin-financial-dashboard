@@ -1,14 +1,31 @@
-# EKS. Exige o driver EBS CSI e uma StorageClass gp3. REGISTRO e VERSAO são trocados no deploy. Nada é criado por este PR.
+# Amazon EKS. nuvens/operar.sh troca os textos ODIN_* pelos valores da execução.
+# Horários (UTC) afastados entre as nuvens, para as fontes não receberem os pedidos juntos.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
-resources: [../base]
+resources: [../base, disco.yaml]
 images:
-  - {name: odin-coletor, newName: REGISTRO/odin-coletor, newTag: VERSAO}
-  - {name: odin-coletor-clima, newName: REGISTRO/odin-coletor-clima, newTag: VERSAO}
-  - {name: odin-coletor-chuva, newName: REGISTRO/odin-coletor-chuva, newTag: VERSAO}
-  - {name: odin-carga, newName: REGISTRO/odin-carga, newTag: VERSAO}
+  - {name: odin-coletor, newName: ODIN_REGISTRO/odin-coletor, digest: 'ODIN_DIGEST_odin-coletor'}
+  - {name: odin-coletor-clima, newName: ODIN_REGISTRO/odin-coletor-clima, digest: 'ODIN_DIGEST_odin-coletor-clima'}
+  - {name: odin-coletor-chuva, newName: ODIN_REGISTRO/odin-coletor-chuva, digest: 'ODIN_DIGEST_odin-coletor-chuva'}
+  - {name: odin-carga, newName: ODIN_REGISTRO/odin-carga, digest: 'ODIN_DIGEST_odin-carga'}
+  - {name: odin-copia, newName: ODIN_REGISTRO/odin-copia, digest: 'ODIN_DIGEST_odin-copia'}
+  - {name: postgres, newName: ODIN_REGISTRO/postgres, digest: 'ODIN_DIGEST_postgres'}
 patches:
+  - target: {kind: ConfigMap, name: odin-ambiente}
+    patch: '[{"op": "replace", "path": "/data", "value": {"ODIN_AMBIENTE": "eks", "ODIN_COPIA_DESTINO": "ODIN_DESTINO_COPIA"}}]'
   - target: {kind: StatefulSet, name: postgres}
-    patch: '[{"op": "add", "path": "/spec/volumeClaimTemplates/0/spec/storageClassName", "value": "gp3"}]'
-  - target: {kind: PersistentVolumeClaim, name: backup}
-    patch: '[{"op": "add", "path": "/spec/storageClassName", "value": "gp3"}]'
+    patch: '[{"op": "add", "path": "/spec/volumeClaimTemplates/0/spec/storageClassName", "value": ""}]'
+  - target: {kind: CronJob, name: diario}
+    patch: '[{"op": "replace", "path": "/spec/schedule", "value": "17 4 * * *"}]'
+  - target: {kind: CronJob, name: mercados}
+    patch: '[{"op": "replace", "path": "/spec/schedule", "value": "41 4 * * 1"}]'
+  - target: {kind: CronJob, name: agro}
+    patch: '[{"op": "replace", "path": "/spec/schedule", "value": "17 5 * * 1"}]'
+  - target: {kind: CronJob, name: previsao}
+    patch: '[{"op": "replace", "path": "/spec/schedule", "value": "23 10,22 * * *"}]'
+  - target: {kind: CronJob, name: oceano}
+    patch: '[{"op": "replace", "path": "/spec/schedule", "value": "47 11 * * *"}]'
+  - target: {kind: CronJob, name: chuva}
+    patch: '[{"op": "replace", "path": "/spec/schedule", "value": "53 15 1 1,4,7,10 *"}]'
+  - target: {kind: CronJob, name: backup}
+    patch: '[{"op": "replace", "path": "/spec/schedule", "value": "50 23 * * *"}]'

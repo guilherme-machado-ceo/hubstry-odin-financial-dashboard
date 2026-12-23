@@ -1,4 +1,4 @@
-# ODIN-INFRA-01: banco, contêineres e Kubernetes
+# ODIN-INFRA: banco, contêineres e Kubernetes
 
 Dá ao ODIN um banco PostgreSQL com o histórico das coletas e um registro de cada execução. Os coletores e validadores de `scripts/` rodam sem alteração. **A produção não muda:** os workflows atuais continuam gravando os JSON no Git, e o painel continua lendo esses arquivos.
 
@@ -44,12 +44,57 @@ A tabela `execucao_item` diz qual fonte falhou e se foi indisponibilidade, repro
 - **Filtro de carbono tokenizado:** a busca por "moss" traz AtmosSoft (jogos) e Moss Genomics, que não são créditos de carbono. Registrado na issue #94.
 - **Gatilhos do GitHub Pages:** o painel não lê `enso-oisst.json`, então a falta desse gatilho não afeta a página. A chuva é trimestral e entra na publicação seguinte, disparada pela coleta diária. Nenhuma mudança foi feita.
 
+## Etapa 2: Google e AWS por sete dias
+
+A mesma aplicação roda no GKE (Kubernetes do Google) e no EKS (Kubernetes da AWS). A produção atual continua no GitHub Actions, sem alteração.
+
+**Para ligar**, o mesmo comando em cada Cloud Shell:
+
+```bash
+rm -rf odin && git clone -q --depth 50 https://github.com/guilherme-machado-ceo/hubstry-odin-financial-dashboard odin && bash odin/infra/odin/nuvens/preparar.sh
+```
+
+O resto é feito por `odin-nuvens.yml`, que registra tudo numa issue: implantação, relatório diário, um dia com o Google desligado, relatório final e limpeza.
+
+| Critério | Como é conferido |
+| --- | --- |
+| Mesmas imagens | Construídas uma vez e copiadas para as duas nuvens; os códigos SHA-256 precisam ser iguais |
+| Mesmo histórico | Cada versão do Git é comparada com o banco de cada nuvem |
+| Cópia cruzada | O backup de uma nuvem é restaurado na outra e comparado tabela a tabela, nos dois sentidos |
+| Seis coletores | Previstas, feitas, falhas e atraso de cada um, ao lado do GitHub |
+| Continuidade | O Google fica desligado por cerca de um dia; a AWS precisa continuar coletando |
+
+Continuidade não é alta disponibilidade: os dois bancos são independentes e não se sincronizam.
+
+### Desligamento, em três camadas
+
+1. **Prazo menos 12 horas:** o workflow gera o relatório final, apaga as duas nuvens e procura sobras (máquinas, discos, IPs, redes, imagens). Ele antecipa o fim se a estimativa chegar a US$ 64.
+2. **Prazo:** cada nuvem se apaga sozinha, sem depender do GitHub, e repete a tentativa a cada duas horas. O comando do Google testa essa exclusão com recursos vazios antes de criar o cluster. Na AWS, só a permissão para excluir o cluster é simulada; a exclusão completa acontece pela primeira vez no fim.
+3. **Alertas de gasto:** só avisam; não são limite.
+
+Ficam sem custo relevante: os buckets das cópias (cada arquivo some em 30 dias), as contas de acesso e o agendamento. As permissões do projeto no Google expiram em 12 dias.
+
+### Custo previsto para sete dias (preços de tabela de 23/12/2026)
+
+| Item | Google | AWS |
+| --- | ---: | ---: |
+| Cluster | US$ 16,80 (em geral coberto pelo crédito mensal do GKE) | US$ 16,80 |
+| Máquina | US$ 11,26 | US$ 13,98 |
+| IP público e discos | US$ 1,76 | US$ 1,58 |
+| **Total** | **US$ 29,82** | **US$ 32,36** |
+
+Sem nenhum crédito, US$ 62,18, mais o tráfego. Com o crédito do GKE, cerca de US$ 45. O relatório final traz a fatura da AWS com os créditos aplicados; a do Google aparece no console de faturamento.
+
+### Proteções
+
+- **Coletores com permissão mínima:** leem e acrescentam dados, mas não apagam, não alteram valores e não mudam o esquema.
+- **Horários afastados:** o Google coleta duas horas (nas previsões e no oceano, uma hora) antes da AWS, para reduzir recusas por excesso de pedidos (HTTP 429).
+- **Acesso do GitHub sem chave guardada:** vale só para `odin-nuvens.yml` na `main`. No Google, o papel administra clusters do projeto; por isso o comando para se já houver outro cluster ali.
+
 ## Limites
 
-- Não há Google Cloud nem AWS neste PR. As variações `gke` e `eks` foram aceitas pela API do Kubernetes de teste, mas não implantadas.
-- O backup fica num segundo volume do mesmo cluster. Nas nuvens, falta copiá-lo para fora.
 - O banco tem uma única instância: se o pod cai, há interrupção até ele voltar.
-- Os coletores alimentam só este banco de teste. Trocar a fonte do painel é decisão de outra etapa.
+- Os coletores alimentam só estes bancos de teste. Trocar a fonte do painel é decisão de outra etapa.
 
 ## Rodar
 

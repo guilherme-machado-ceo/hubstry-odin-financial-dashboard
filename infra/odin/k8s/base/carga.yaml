@@ -13,5 +13,8 @@ spec:
         - name: carga
           image: odin-carga
           envFrom: [{configMapRef: {name: odin-postgres}}, {secretRef: {name: odin-postgres}}]
+          env:
+            - name: ODIN_COLETOR_SENHA
+              valueFrom: {secretKeyRef: {name: odin-coletor, key: PGPASSWORD}}
           resources: {requests: {cpu: 100m, memory: 128Mi}, limits: {memory: 512Mi}}
           securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}

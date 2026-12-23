@@ -1,8 +1,16 @@
-# A senha vem do Secret odin-postgres (chave PGPASSWORD), criado fora do repositório.
+# As senhas vêm de dois Secrets criados fora do repositório:
+#   odin-postgres (PGPASSWORD): dono do banco, usado pela carga e pela cópia
+#   odin-coletor (PGUSER, PGPASSWORD): usuário restrito dos coletores
 apiVersion: v1
 kind: ConfigMap
 metadata: {name: odin-postgres}
 data: {PGHOST: postgres, PGUSER: odin, PGDATABASE: odin}
+---
+# Nome do ambiente gravado em cada execução e destino das cópias. Cada nuvem troca os valores.
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: odin-ambiente}
+data: {ODIN_AMBIENTE: kind, ODIN_COPIA_DESTINO: /destino}
 ---
 apiVersion: v1
 kind: Service

@@ -1,0 +1,93 @@
+# Google Workflows: a partir do prazo, apaga tudo o que cobra no ODIN-INFRA-02, na ordem certa,
+# e espera cada item sumir. Antes do prazo não faz nada. Pode ser repetido sem efeito extra.
+main:
+  params: [args]
+  steps:
+    - inicio:
+        assign:
+          - compute: https://compute.googleapis.com/compute/v1/projects/hubstry-app
+          - itens:
+              - https://container.googleapis.com/v1/projects/hubstry-app/locations/us-central1-a/clusters/odin-infra-02
+              - ${compute + "/zones/us-central1-a/disks/odin-infra-02-dados"}
+              - https://artifactregistry.googleapis.com/v1/projects/hubstry-app/locations/us-central1/repositories/odin-infra-02
+              - ${compute + "/regions/us-central1/subnetworks/odin-infra-02"}
+              - ${compute + "/global/networks/odin-infra-02"}
+    - prazo:
+        switch:
+          - condition: ${sys.now() < args.prazo}
+            return: antes do prazo
+    - percorrer:
+        for:
+          value: item
+          in: ${itens}
+          steps:
+            - tratar:
+                call: apagar
+                args:
+                  url: ${item}
+    - devolver:
+        return: tudo apagado
+
+apagar:
+  params: [url]
+  steps:
+    - preparar:
+        assign:
+          - tentativas: 0
+    - consultar:
+        call: pedir
+        args:
+          metodo: GET
+          url: ${url}
+        result: situacao
+    - avaliar:
+        switch:
+          - condition: ${situacao == 404}
+            return: ausente
+          - condition: ${situacao != 200}
+            raise: ${"consulta recusada com codigo " + string(situacao) + " em " + url}
+          - condition: ${tentativas >= 60}
+            raise: ${"nao foi apagado a tempo - " + url}
+    - excluir:
+        call: pedir
+        args:
+          metodo: DELETE
+          url: ${url}
+        result: resposta
+    # 400, 404, 409 e 412: item em uso, em exclusao ou ja apagado. A proxima consulta confere.
+    - conferir:
+        switch:
+          - condition: ${not(resposta in [200, 400, 404, 409, 412])}
+            raise: ${"exclusao recusada com codigo " + string(resposta) + " em " + url}
+    - esperar:
+        call: sys.sleep
+        args:
+          seconds: 20
+    - contar:
+        assign:
+          - tentativas: ${tentativas + 1}
+        next: consultar
+
+pedir:
+  params: [metodo, url]
+  steps:
+    - chamar:
+        try:
+          call: http.request
+          args:
+            method: ${metodo}
+            url: ${url}
+            auth:
+              type: OAuth2
+          result: r
+        except:
+          as: e
+          steps:
+            - com_codigo:
+                switch:
+                  - condition: ${"HttpError" in e.tags}
+                    return: ${e.code}
+            - sem_codigo:
+                raise: ${e}
+    - ok:
+        return: 200

@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 
 import psycopg
+import psycopg.sql
 
 from . import extracao as ex
 
@@ -36,6 +37,24 @@ def migrar(con: psycopg.Connection) -> None:
             [(k, *v) for k, v in ex.FONTES.items()])
     con.commit()
     con.execute("SET search_path = odin")
+
+
+# O coletor lê tudo e acrescenta; só altera o andamento da execução e a data da última coleta de um valor.
+PERMISSOES = """
+  GRANT USAGE ON SCHEMA odin TO odin_coletor;
+  GRANT SELECT ON ALL TABLES IN SCHEMA odin TO odin_coletor;
+  GRANT INSERT ON odin.execucao, odin.execucao_item, odin.snapshot, odin.observacao, odin.noticia TO odin_coletor;
+  GRANT UPDATE (fim, status, codigo_saida, log) ON odin.execucao TO odin_coletor;
+  GRANT UPDATE (visto_em) ON odin.observacao TO odin_coletor;"""
+
+
+def criar_papel_coletor(con: psycopg.Connection, senha: str) -> None:
+    """Cria o usuário dos coletores, que não é dono das tabelas e não altera o esquema."""
+    if not con.execute("SELECT 1 FROM pg_roles WHERE rolname='odin_coletor'").fetchone():
+        con.execute("CREATE ROLE odin_coletor NOSUPERUSER NOCREATEDB NOCREATEROLE")
+    con.execute(psycopg.sql.SQL("ALTER ROLE odin_coletor LOGIN PASSWORD {}").format(psycopg.sql.Literal(senha)))
+    con.execute(PERMISSOES)
+    con.commit()
 
 
 INSERIR_SNAPSHOT = """INSERT INTO snapshot (arquivo,sha256,sha256_dados,bytes,coletado_em,conteudo,execucao_id)
