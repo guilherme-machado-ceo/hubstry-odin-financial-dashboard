@@ -48,6 +48,8 @@ class Medida(NamedTuple):
     unidade: str
     natureza: str
     fonte: str
+    emitido_em: str = SEM_EMISSAO
+    preliminar: bool = False
 
 
 class Noticia(NamedTuple):
@@ -88,10 +90,9 @@ def chave(texto: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", ascii_).strip("-")
 
 
-def _v(serie: str, ref: str, valor: Any, medida: Medida, **extra: Any) -> Iterator[Valor]:
+def _v(serie: str, ref: str, valor: Any, medida: Medida) -> Iterator[Valor]:
     if valor is not None:  # ausência na fonte continua ausência: nunca vira zero
-        yield Valor(serie, instante(ref), extra.get("emitido", SEM_EMISSAO), float(valor),
-                    medida.unidade, medida.natureza, extra.get("preliminar", False), medida.fonte)
+        yield Valor(serie, instante(ref), medida.emitido_em, float(valor), medida.unidade, medida.natureza, medida.preliminar, medida.fonte)
 
 
 def cripto(p):
@@ -144,7 +145,7 @@ CAMPOS_AIFS = (("t2mC", "temperatura", "°C"), ("wind10mMs", "vento", "m/s"), ("
 def _previsao(cidade, emitido):
     for passo in cidade["forecast"]:
         for campo, nome, unidade in CAMPOS_AIFS:
-            yield from _v(f"previsao.{chave(cidade['city'])}.{nome}", passo["time"], passo.get(campo), Medida(unidade, "previsao", "ecmwf"), emitido=emitido)
+            yield from _v(f"previsao.{chave(cidade['city'])}.{nome}", passo["time"], passo.get(campo), Medida(unidade, "previsao", "ecmwf", emitido_em=emitido))
 
 
 def aifs(p):
@@ -155,7 +156,7 @@ def aifs(p):
 
 def enso(p):
     for d in p["series"]:
-        yield from _v("oceano.nino34.anomalia", d["date"], d["anomC"], Medida("°C", "derivado", "noaa-oisst"), preliminar=bool(d["preliminary"]))
+        yield from _v("oceano.nino34.anomalia", d["date"], d["anomC"], Medida("°C", "derivado", "noaa-oisst", preliminar=bool(d["preliminary"])))
 
 
 def chuva(p):

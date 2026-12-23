@@ -36,11 +36,12 @@ A tabela `execucao_item` diz qual fonte falhou e se foi indisponibilidade, repro
 
 ## Achados no histórico real (23/12/2026)
 
-- **Duas coletas falharam em 21/12:** o IBGE recusou o acesso do agro (HTTP 403), e a validação bloqueou mercados abertos por falta de séries. As duas fontes responderam na prova deste PR.
+- **Duas coletas falharam em 21/12:** o IBGE recusou o acesso do agro (HTTP 403), e a validação bloqueou mercados abertos por falta de séries. As duas coletas foram refeitas em 23/12, com sucesso.
 - **Lacuna:** cripto, stablecoins, RWA (ativos reais tokenizados) e CO₂ têm uma versão de 19/07 e só voltam em 30/09.
 - **Atraso do agendador:** em dezembro, metade das coletas diárias começou mais de 10 horas depois do horário configurado no GitHub.
+- **Notícias:** numa das provas, o Google News recusou duas das quatro buscas (HTTP 429, excesso de pedidos). O registro marcou `falha_parcial`; no workflow atual, o mesmo caso termina como sucesso.
 - **CO₂:** as 86 versões têm só 2 conteúdos diferentes. O carimbo muda todo dia, o dado não.
-- **Filtro de carbono tokenizado:** a busca por "moss" traz AtmosSoft (jogos) e Moss Genomics, que não são créditos de carbono. O coletor não foi alterado aqui.
+- **Filtro de carbono tokenizado:** a busca por "moss" traz AtmosSoft (jogos) e Moss Genomics, que não são créditos de carbono. Registrado na issue #94.
 - **Gatilhos do GitHub Pages:** o painel não lê `enso-oisst.json`, então a falta desse gatilho não afeta a página. A chuva é trimestral e entra na publicação seguinte, disparada pela coleta diária. Nenhuma mudança foi feita.
 
 ## Limites
