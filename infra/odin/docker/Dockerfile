@@ -3,6 +3,7 @@
 #   coletor-clima  previsao, oceano
 #   coletor-chuva  chuva
 #   carga          histórico do Git, já exportado em infra/odin/.historico
+#   copia          envia o backup para fora do cluster
 # Os coletores e validadores são copiados de scripts/, sem alteração.
 FROM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS node
 
@@ -43,3 +44,9 @@ ENTRYPOINT ["python", "-m", "odin_infra.coletar"]
 FROM base AS carga
 COPY infra/odin/.historico /historico
 ENTRYPOINT ["python", "-m", "odin_infra.historico", "carregar", "/historico"]
+
+FROM base AS copia
+USER root
+RUN pip install --no-cache-dir boto3==1.45.7
+USER 10001
+ENTRYPOINT ["python", "-m", "odin_infra.copia", "/copia"]

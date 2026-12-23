@@ -3,7 +3,8 @@
   python -m odin_infra.coletar <diario|mercados|agro|previsao|oceano|chuva>
 
 O coletor roda numa pasta temporária que recebe antes a última versão de cada arquivo. O
-resultado só entra no banco depois do validador do próprio coletor. Saída 0: tudo certo ou
+resultado só entra no banco depois do validador do próprio coletor. O esquema já precisa existir
+(quem cria é a carga do histórico); aqui não há permissão para alterá-lo. Saída 0: tudo certo ou
 sem mudança. Saída 2: falha parcial. Saída 1: falha.
 """
 from __future__ import annotations
@@ -191,12 +192,17 @@ def executar(con: psycopg.Connection, nome: str, execucao: str, log: list[str]) 
         return "falha", itens | {"execucao": ("falhou", f"{type(e).__name__}: {e}"[:500])}
 
 
+def horario_agendado(job: str) -> datetime | None:
+    """O CronJob nomeia cada Job com o horário previsto, em minutos desde 1970: diario-29712345."""
+    m = re.search(r"-(\d{8})$", job)
+    return datetime.fromtimestamp(int(m[1]) * 60, timezone.utc) if m else None
+
+
 def coletar(nome: str) -> int:
     execucao, log = str(uuid.uuid4()), []
     with banco.conectar() as con:
-        banco.migrar(con)
-        con.execute("INSERT INTO execucao (id,coletor,ambiente,inicio,status) VALUES (%s,%s,%s,%s,'em_andamento')",
-                    (execucao, nome, os.environ.get("ODIN_AMBIENTE", "local"), datetime.now(timezone.utc)))
+        con.execute("INSERT INTO execucao (id,coletor,ambiente,inicio,status,agendado_para) VALUES (%s,%s,%s,%s,'em_andamento',%s)",
+                    (execucao, nome, os.environ.get("ODIN_AMBIENTE", "local"), datetime.now(timezone.utc), horario_agendado(os.environ.get("ODIN_JOB", ""))))
         con.commit()
         status, itens = executar(con, nome, execucao, log)
         codigo = {"sucesso": 0, "inalterado": 0, "falha_parcial": 2}.get(status, 1)

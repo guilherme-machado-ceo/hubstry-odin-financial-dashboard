@@ -10,6 +10,7 @@ sem o marcador, ou com qualquer divergência, nada é carregado.
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from collections import Counter
@@ -61,6 +62,8 @@ def carregar(pasta: Path) -> None:
     manifesto = conferir(pasta)
     with banco.conectar() as con:
         banco.migrar(con)
+        if senha := os.environ.get("ODIN_COLETOR_SENHA"):
+            banco.criar_papel_coletor(con, senha)
         novos = 0
         for v in sorted(manifesto["versoes"], key=lambda v: (v["commit_em"], v["arquivo"])):
             sid, novo, _ = banco.gravar(con, v["arquivo"], (pasta / "blobs" / v["sha256"]).read_bytes())

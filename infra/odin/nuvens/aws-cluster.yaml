@@ -1,0 +1,109 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: ODIN-INFRA-02, parte paga e temporaria. Apagar este stack remove cluster, maquina, IP, discos, rede e imagens.
+Parameters:
+  Zona1: {Type: "AWS::EC2::AvailabilityZone::Name"}
+  Zona2: {Type: "AWS::EC2::AvailabilityZone::Name"}
+  Versao: {Type: String, Default: "1.36"}
+Resources:
+  Rede:
+    Type: AWS::EC2::VPC
+    Properties: {CidrBlock: 10.77.0.0/16, EnableDnsSupport: true, EnableDnsHostnames: true, Tags: [{Key: projeto, Value: odin-infra-02}]}
+  Internet: {Type: AWS::EC2::InternetGateway, Properties: {Tags: [{Key: projeto, Value: odin-infra-02}]}}
+  Ligacao: {Type: AWS::EC2::VPCGatewayAttachment, Properties: {VpcId: !Ref Rede, InternetGatewayId: !Ref Internet}}
+  Rotas: {Type: AWS::EC2::RouteTable, Properties: {VpcId: !Ref Rede, Tags: [{Key: projeto, Value: odin-infra-02}]}}
+  Saida: {Type: AWS::EC2::Route, DependsOn: Ligacao, Properties: {RouteTableId: !Ref Rotas, DestinationCidrBlock: 0.0.0.0/0, GatewayId: !Ref Internet}}
+  Sub1:
+    Type: AWS::EC2::Subnet
+    Properties: {VpcId: !Ref Rede, CidrBlock: 10.77.0.0/20, AvailabilityZone: !Ref Zona1, MapPublicIpOnLaunch: true, Tags: [{Key: projeto, Value: odin-infra-02}]}
+  Sub2:
+    Type: AWS::EC2::Subnet
+    Properties: {VpcId: !Ref Rede, CidrBlock: 10.77.16.0/20, AvailabilityZone: !Ref Zona2, MapPublicIpOnLaunch: true, Tags: [{Key: projeto, Value: odin-infra-02}]}
+  Rota1: {Type: AWS::EC2::SubnetRouteTableAssociation, Properties: {SubnetId: !Ref Sub1, RouteTableId: !Ref Rotas}}
+  Rota2: {Type: AWS::EC2::SubnetRouteTableAssociation, Properties: {SubnetId: !Ref Sub2, RouteTableId: !Ref Rotas}}
+
+  PapelCluster:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: odin-infra-02-c-cluster
+      AssumeRolePolicyDocument: {Version: "2012-10-17", Statement: [{Effect: Allow, Principal: {Service: eks.amazonaws.com}, Action: "sts:AssumeRole"}]}
+      ManagedPolicyArns: ["arn:aws:iam::aws:policy/AmazonEKSClusterPolicy"]
+  PapelMaquina:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: odin-infra-02-c-maquina
+      AssumeRolePolicyDocument: {Version: "2012-10-17", Statement: [{Effect: Allow, Principal: {Service: ec2.amazonaws.com}, Action: "sts:AssumeRole"}]}
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AmazonEKSWorkerNodePolicy
+        - arn:aws:iam::aws:policy/AmazonEKS_CNI_Policy
+        - arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryPullOnly
+  PapelDisco:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: odin-infra-02-c-disco
+      AssumeRolePolicyDocument: {Version: "2012-10-17", Statement: [{Effect: Allow, Principal: {Service: pods.eks.amazonaws.com}, Action: ["sts:AssumeRole", "sts:TagSession"]}]}
+      ManagedPolicyArns: ["arn:aws:iam::aws:policy/service-role/AmazonEBSCSIDriverPolicy"]
+  PapelCopia:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: odin-infra-02-c-copia
+      AssumeRolePolicyDocument: {Version: "2012-10-17", Statement: [{Effect: Allow, Principal: {Service: pods.eks.amazonaws.com}, Action: ["sts:AssumeRole", "sts:TagSession"]}]}
+      Policies:
+        - PolicyName: gravar
+          PolicyDocument: {Version: "2012-10-17", Statement: [{Effect: Allow, Action: "s3:PutObject", Resource: !Sub "arn:aws:s3:::odin-infra-02-${AWS::AccountId}/eks/*"}]}
+
+  Cluster:
+    Type: AWS::EKS::Cluster
+    DependsOn: [Saida, Rota1, Rota2]
+    Properties:
+      Name: odin-infra-02
+      Version: !Ref Versao
+      RoleArn: !GetAtt PapelCluster.Arn
+      AccessConfig: {AuthenticationMode: API, BootstrapClusterCreatorAdminPermissions: true}
+      UpgradePolicy: {SupportType: STANDARD}
+      ResourcesVpcConfig: {SubnetIds: [!Ref Sub1, !Ref Sub2], EndpointPublicAccess: true, EndpointPrivateAccess: true}
+  AcessoGitHub:
+    Type: AWS::EKS::AccessEntry
+    Properties:
+      ClusterName: !Ref Cluster
+      PrincipalArn: !Sub "arn:aws:iam::${AWS::AccountId}:role/odin-infra-02-github"
+      AccessPolicies: [{PolicyArn: "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy", AccessScope: {Type: cluster}}]
+
+  # O disco e criado antes da maquina e, por isso, apagado depois dela.
+  Dados:
+    Type: AWS::EC2::Volume
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties: {AvailabilityZone: !Ref Zona1, Size: 10, VolumeType: gp3, Encrypted: true, Tags: [{Key: projeto, Value: odin-infra-02}, {Key: Name, Value: odin-infra-02-dados}]}
+  Maquinas:
+    Type: AWS::EKS::Nodegroup
+    DependsOn: [Dados, Saida, Rota1]
+    Properties:
+      ClusterName: !Ref Cluster
+      NodegroupName: unica
+      NodeRole: !GetAtt PapelMaquina.Arn
+      Subnets: [!Ref Sub1]
+      AmiType: AL2023_x86_64_STANDARD
+      InstanceTypes: [t3.large]
+      DiskSize: 30
+      ScalingConfig: {MinSize: 0, DesiredSize: 1, MaxSize: 1}
+  Identidade: {Type: AWS::EKS::Addon, DependsOn: Maquinas, Properties: {ClusterName: !Ref Cluster, AddonName: eks-pod-identity-agent}}
+  Discos:
+    Type: AWS::EKS::Addon
+    DependsOn: Identidade
+    Properties:
+      ClusterName: !Ref Cluster
+      AddonName: aws-ebs-csi-driver
+      PodIdentityAssociations: [{ServiceAccount: ebs-csi-controller-sa, RoleArn: !GetAtt PapelDisco.Arn}]
+  AcessoCopia:
+    Type: AWS::EKS::PodIdentityAssociation
+    Properties: {ClusterName: !Ref Cluster, Namespace: odin, ServiceAccount: backup, RoleArn: !GetAtt PapelCopia.Arn}
+
+  Img1: {Type: AWS::ECR::Repository, Properties: {RepositoryName: odin-infra-02/odin-coletor, ImageTagMutability: IMMUTABLE, EmptyOnDelete: true}}
+  Img2: {Type: AWS::ECR::Repository, Properties: {RepositoryName: odin-infra-02/odin-coletor-clima, ImageTagMutability: IMMUTABLE, EmptyOnDelete: true}}
+  Img3: {Type: AWS::ECR::Repository, Properties: {RepositoryName: odin-infra-02/odin-coletor-chuva, ImageTagMutability: IMMUTABLE, EmptyOnDelete: true}}
+  Img4: {Type: AWS::ECR::Repository, Properties: {RepositoryName: odin-infra-02/odin-carga, ImageTagMutability: IMMUTABLE, EmptyOnDelete: true}}
+  Img5: {Type: AWS::ECR::Repository, Properties: {RepositoryName: odin-infra-02/odin-copia, ImageTagMutability: IMMUTABLE, EmptyOnDelete: true}}
+  Img6: {Type: AWS::ECR::Repository, Properties: {RepositoryName: odin-infra-02/postgres, ImageTagMutability: IMMUTABLE, EmptyOnDelete: true}}
+Outputs:
+  Disco: {Value: !Ref Dados}
+  Zona: {Value: !Ref Zona1}

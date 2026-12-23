@@ -24,8 +24,8 @@ spec:
             - name: coletor
               image: odin-coletor
               args: [diario]
-              env: [{name: ODIN_AMBIENTE, valueFrom: {fieldRef: {fieldPath: spec.nodeName}}}]
-              envFrom: [{configMapRef: {name: odin-postgres}}, {secretRef: {name: odin-postgres}}]
+              env: [{name: ODIN_JOB, valueFrom: {fieldRef: {fieldPath: "metadata.labels['batch.kubernetes.io/job-name']"}}}]
+              envFrom: [{configMapRef: {name: odin-postgres}}, {configMapRef: {name: odin-ambiente}}, {secretRef: {name: odin-coletor}}]
               resources: {requests: {cpu: 100m, memory: 256Mi}, limits: {memory: 512Mi}}
               securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
 ---
@@ -53,8 +53,8 @@ spec:
             - name: coletor
               image: odin-coletor
               args: [mercados]
-              env: [{name: ODIN_AMBIENTE, valueFrom: {fieldRef: {fieldPath: spec.nodeName}}}]
-              envFrom: [{configMapRef: {name: odin-postgres}}, {secretRef: {name: odin-postgres}}]
+              env: [{name: ODIN_JOB, valueFrom: {fieldRef: {fieldPath: "metadata.labels['batch.kubernetes.io/job-name']"}}}]
+              envFrom: [{configMapRef: {name: odin-postgres}}, {configMapRef: {name: odin-ambiente}}, {secretRef: {name: odin-coletor}}]
               resources: {requests: {cpu: 100m, memory: 256Mi}, limits: {memory: 512Mi}}
               securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
 ---
@@ -82,8 +82,8 @@ spec:
             - name: coletor
               image: odin-coletor
               args: [agro]
-              env: [{name: ODIN_AMBIENTE, valueFrom: {fieldRef: {fieldPath: spec.nodeName}}}]
-              envFrom: [{configMapRef: {name: odin-postgres}}, {secretRef: {name: odin-postgres}}]
+              env: [{name: ODIN_JOB, valueFrom: {fieldRef: {fieldPath: "metadata.labels['batch.kubernetes.io/job-name']"}}}]
+              envFrom: [{configMapRef: {name: odin-postgres}}, {configMapRef: {name: odin-ambiente}}, {secretRef: {name: odin-coletor}}]
               resources: {requests: {cpu: 100m, memory: 128Mi}, limits: {memory: 512Mi}}
               securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
 ---
@@ -111,8 +111,8 @@ spec:
             - name: coletor
               image: odin-coletor-clima
               args: [previsao]
-              env: [{name: ODIN_AMBIENTE, valueFrom: {fieldRef: {fieldPath: spec.nodeName}}}]
-              envFrom: [{configMapRef: {name: odin-postgres}}, {secretRef: {name: odin-postgres}}]
+              env: [{name: ODIN_JOB, valueFrom: {fieldRef: {fieldPath: "metadata.labels['batch.kubernetes.io/job-name']"}}}]
+              envFrom: [{configMapRef: {name: odin-postgres}}, {configMapRef: {name: odin-ambiente}}, {secretRef: {name: odin-coletor}}]
               resources: {requests: {cpu: 100m, memory: 512Mi}, limits: {memory: 1536Mi}}
               securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
 ---
@@ -140,8 +140,8 @@ spec:
             - name: coletor
               image: odin-coletor-clima
               args: [oceano]
-              env: [{name: ODIN_AMBIENTE, valueFrom: {fieldRef: {fieldPath: spec.nodeName}}}]
-              envFrom: [{configMapRef: {name: odin-postgres}}, {secretRef: {name: odin-postgres}}]
+              env: [{name: ODIN_JOB, valueFrom: {fieldRef: {fieldPath: "metadata.labels['batch.kubernetes.io/job-name']"}}}]
+              envFrom: [{configMapRef: {name: odin-postgres}}, {configMapRef: {name: odin-ambiente}}, {secretRef: {name: odin-coletor}}]
               resources: {requests: {cpu: 100m, memory: 512Mi}, limits: {memory: 1536Mi}}
               securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
 ---
@@ -169,7 +169,7 @@ spec:
             - name: coletor
               image: odin-coletor-chuva
               args: [chuva]
-              env: [{name: ODIN_AMBIENTE, valueFrom: {fieldRef: {fieldPath: spec.nodeName}}}]
-              envFrom: [{configMapRef: {name: odin-postgres}}, {secretRef: {name: odin-postgres}}]
+              env: [{name: ODIN_JOB, valueFrom: {fieldRef: {fieldPath: "metadata.labels['batch.kubernetes.io/job-name']"}}}]
+              envFrom: [{configMapRef: {name: odin-postgres}}, {configMapRef: {name: odin-ambiente}}, {secretRef: {name: odin-coletor}}]
               resources: {requests: {cpu: 100m, memory: 1Gi}, limits: {memory: 3Gi}}
               securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}

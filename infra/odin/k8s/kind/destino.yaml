@@ -1,0 +1,7 @@
+# No teste, o destino da cópia é um volume. Nas nuvens, é um bucket fora do cluster.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: backup, namespace: odin}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 1Gi}}

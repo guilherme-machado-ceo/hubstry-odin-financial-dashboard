@@ -5,10 +5,14 @@ import sys
 import tempfile
 import threading
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from odin_infra import coletar, extracao as ex, historico  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "nuvens"))
+import relatorio  # noqa: E402
+from odin_infra import coletar, copia, extracao as ex, historico  # noqa: E402
 
 RAIZ = Path(__file__).resolve().parents[3]
 
@@ -85,7 +89,7 @@ class Banco(unittest.TestCase):
         self.con.execute("DROP SCHEMA IF EXISTS odin CASCADE")
         self.con.commit()
         banco.migrar(self.con)
-        self.con.commit()
+        banco.criar_papel_coletor(self.con, "teste")
 
     def tearDown(self):
         self.con.rollback()
@@ -197,6 +201,96 @@ class Banco(unittest.TestCase):
             del coletar.COLETORES["falso"]
         self.assertEqual(self.con.execute("SELECT count(*) FROM snapshot").fetchone()[0], 0)
         self.assertEqual(self.con.execute("SELECT status FROM execucao_item").fetchone()[0], "bloqueado_validacao")
+
+    def test_coletor_acrescenta_mas_nao_apaga_nem_altera(self):
+        self.con.execute("SET ROLE odin_coletor")
+        self.banco.gravar(self.con, self.ARQUIVO, cripto(1))
+        self.con.commit()
+        for proibido in ("DELETE FROM snapshot", "UPDATE observacao SET valor=0", "DROP TABLE noticia", "ALTER TABLE fonte ADD x int"):
+            with self.assertRaises(self.pg.errors.InsufficientPrivilege), self.con.transaction():
+                self.con.execute(proibido)
+        self.con.execute("RESET ROLE")
+
+
+class Copia(unittest.TestCase):
+    def test_guarda_as_mais_novas_e_a_marca_confere(self):
+        with tempfile.TemporaryDirectory() as t:
+            for i in range(copia.MANTER_LOCAIS + 3):
+                nome, dados = f"odin-202612{i:02}T000000Z.dump", bytes([i])
+                copia.enviar(t, nome, dados)
+                copia.enviar(t, nome + ".sha256", f"{ex.sha256(dados)}  {nome}".encode())
+            dumps = sorted(Path(t).glob("*.dump"))
+            self.assertEqual((len(dumps), dumps[0].name), (copia.MANTER_LOCAIS, "odin-20261203T000000Z.dump"))
+            self.assertEqual(len(list(Path(t).glob("*.sha256"))), copia.MANTER_LOCAIS)
+
+
+class Nuvens(unittest.TestCase):
+    INICIO = datetime(2026, 12, 24, 12, tzinfo=timezone.utc)
+
+    def estado(self, **horas):
+        marcas = {k.replace("_", ":", 1): self.INICIO + timedelta(hours=h) for k, h in horas.items()}
+        return relatorio.Estado(self.INICIO, self.INICIO + timedelta(days=7), marcas)
+
+    def acao(self, hora, **horas):
+        return relatorio.decidir(self.estado(**horas), self.INICIO + timedelta(hours=hora))
+
+    def test_sequencia_dos_sete_dias(self):
+        self.assertEqual(self.acao(5), "nada")
+        self.assertEqual(self.acao(5, implantado=2), "diario")
+        self.assertEqual(self.acao(73, implantado=2), "pausar")
+        self.assertEqual(self.acao(80, implantado=2, pausado=73), "diario")
+        self.assertEqual(self.acao(94, implantado=2, pausado=73), "religar")
+        self.assertEqual(self.acao(100, implantado=2, pausado=73, religado=94), "diario")
+        self.assertEqual(self.acao(157, implantado=2, pausado=73, religado=94), "encerrar")
+        self.assertEqual(self.acao(158, encerrado=157), "nada")
+        self.assertEqual(self.acao(194, encerrado=157), "conferir")
+
+    def test_encerra_mesmo_sem_implantacao_ou_no_meio_da_pausa(self):
+        self.assertEqual(self.acao(160), "encerrar")
+        self.assertEqual(self.acao(160, implantado=2, pausado=150), "encerrar")
+
+    def test_custo_no_prazo_fica_abaixo_do_teto_mesmo_sem_creditos(self):
+        prazo = self.INICIO + timedelta(days=7)
+        self.assertLess(relatorio.soma(relatorio.custo(self.estado(), prazo)), relatorio.TETO)
+        com_pausa = relatorio.custo(self.estado(pausado=73, religado=94), prazo)
+        self.assertLess(relatorio.soma(com_pausa), relatorio.soma(relatorio.custo(self.estado(), prazo)))
+
+    def test_marcas_de_terceiros_nao_contam(self):
+        def gh(caminho, *_, **__):
+            robo, outro = {"login": relatorio.ROBO}, {"login": "alguem"}
+            data = "2026-12-24T12:00:00Z"
+            if "comments" in caminho:
+                return [{"user": outro, "body": "<!-- odin:encerrado -->", "created_at": data}, {"user": robo, "body": "<!-- odin:implantado -->", "created_at": data}]
+            return [{"number": 9, "user": outro, "body": "<!-- odin:prazo:2030-01-01T00:00:00Z -->", "created_at": data},
+                    {"number": 7, "user": robo, "body": "<!-- odin:inicio:2026-12-24T12:00:00Z --><!-- odin:prazo:2026-12-31T12:00:00Z -->", "created_at": data}]
+        with mock.patch.object(relatorio, "gh", gh):
+            numero, estado = relatorio.issue_aberta()
+        self.assertEqual((numero, estado.prazo.day, "implantado" in estado.marcas, "encerrado" in estado.marcas), (7, 31, True, False))
+
+    def test_horario_previsto_vem_do_nome_do_job(self):
+        t = datetime(2026, 12, 25, 2, 17, tzinfo=timezone.utc)
+        self.assertEqual(coletar.horario_agendado(f"diario-{int(t.timestamp()) // 60}"), t)
+        self.assertIsNone(coletar.horario_agendado("primeira-diario"))
+        self.assertTrue(relatorio.dispara("17 2 * * *", t))
+        self.assertEqual(len(relatorio.previstos("23 9,21 * * *", self.INICIO, self.INICIO + timedelta(days=2))), 4)
+
+    def test_relatorio_final_com_execucoes(self):
+        with tempfile.TemporaryDirectory() as t:
+            estado = self.estado(implantado=2, pausado=73, religado=94, encerrado=157)
+            for n, hora in (("gke", 2), ("eks", 4)):
+                (Path(t) / n).mkdir()
+                feitas = [{"coletor": "diario", "ambiente": n, "inicio": f"2026-12-{d}T0{hora}:18:00+00:00", "status": "falha_parcial", "agendado_para": f"2026-12-{d}T0{hora}:17:00+00:00"} for d in (25, 26, 28)]
+                dados = {"execucoes": feitas, "horarios": {"items": [{"metadata": {"name": c}, "spec": {"schedule": f"17 {hora} * * *"}} for c in relatorio.PRODUCAO]},
+                         "falhas": [{"coletor": "diario", "inicio": "x", "item": "news", "status": "falhou", "detalhe": "HTTP 429 | <x> @alguem"}],
+                         "arquivos": [{"arquivo": "a.json", "sha256_dados": "1", "coletado_em": "2026-12-28T02:18:00", "versoes": 3}]}
+                for nome, valor in dados.items():
+                    (Path(t) / n / f"{nome}.json").write_text(json.dumps(valor))
+            with mock.patch.object(relatorio, "execucoes_producao", return_value=[]), mock.patch.object(relatorio, "fatura_aws", return_value=["fatura"]):
+                texto = relatorio.montar("encerrado", Path(t), estado, self.INICIO + timedelta(hours=157))
+        self.assertIn("| diario | Google | 5 | 2 | 0 | 2 | 0 | 1 min / 1 min |", texto)
+        self.assertIn("| diario | AWS | 6 | 3 | 0 | 3 | 0 | 1 min / 1 min |", texto)
+        self.assertIn("HTTP 429 / &lt;x> (at)alguem | 1 | 1 |", texto)
+        self.assertIn("Limpeza não confirmada", texto)
 
 
 if __name__ == "__main__":

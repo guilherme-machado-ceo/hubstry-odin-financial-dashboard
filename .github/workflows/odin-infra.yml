@@ -7,6 +7,7 @@ on:
       - "infra/odin/**"
       - "scripts/**"
       - ".github/workflows/odin-infra.yml"
+      - ".github/workflows/odin-nuvens.yml"
   workflow_dispatch:
 
 permissions:
@@ -32,7 +33,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - run: python3 -m venv /tmp/v && /tmp/v/bin/pip install -q -r infra/odin/requirements.txt
       - run: /tmp/v/bin/python -m unittest discover -s infra/odin/testes -v
-      - run: shellcheck -S warning infra/odin/testes/kubernetes.sh
+      - run: shellcheck -x -S warning infra/odin/testes/*.sh infra/odin/nuvens/*.sh
 
   kubernetes:
     runs-on: ubuntu-24.04
@@ -45,18 +46,22 @@ jobs:
         run: PYTHONPATH=infra/odin python3 -m odin_infra.historico exportar infra/odin/.historico
       - name: Construir as imagens
         run: |
-          for alvo in coletor coletor-clima coletor-chuva carga; do
+          for alvo in coletor coletor-clima coletor-chuva carga copia; do
             docker build --progress=plain -f infra/odin/docker/Dockerfile --target "$alvo" -t "odin-$alvo:teste" .
           done
           docker images --format '{{.Repository}} {{.Size}}' | grep ^odin-
       - name: Conferir os manifestos das nuvens
         run: |
-          for n in gke eks; do kubectl kustomize "infra/odin/k8s/$n" > "/tmp/$n.yaml"; grep -c '^kind:' "/tmp/$n.yaml"; done
+          export SAIDA=/tmp/manifestos; mkdir -p "$SAIDA"; d=sha256:$(printf '0%.0s' $(seq 64))
+          for i in odin-coletor odin-coletor-clima odin-coletor-chuva odin-carga odin-copia postgres; do echo "$i $d"; done > "$SAIDA/digests.txt"
+          infra/odin/nuvens/operar.sh manifesto gke projects/hubstry-app/zones/us-central1-a/disks/odin-infra-02-dados us-central1-a
+          infra/odin/nuvens/operar.sh manifesto eks vol-0123456789abcdef0 us-east-1a
+          grep -hE 'image:|volumeHandle|schedule:|COPIA_DESTINO|AMBIENTE:' /tmp/gke.yaml /tmp/eks.yaml
       - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
         with:
           cluster_name: odin
       - name: Carregar as imagens no cluster
-        run: kind load docker-image --name odin odin-coletor:teste odin-coletor-clima:teste odin-coletor-chuva:teste odin-carga:teste
+        run: kind load docker-image --name odin odin-coletor:teste odin-coletor-clima:teste odin-coletor-chuva:teste odin-carga:teste odin-copia:teste
       - name: Validar os manifestos das nuvens na API do Kubernetes
         run: |
           kubectl create namespace odin
