@@ -73,7 +73,12 @@ jobs:
           op=infra/odin/nuvens/operar.sh
           $op aguardar gke; $op aguardar eks
           $op imagens
-          $op implantar gke; $op implantar eks
+          # Em paralelo porque uma fonte lenta pode levar 20 minutos; a AWS começa depois para não repetir os pedidos juntos.
+          $op implantar gke > /tmp/implantar-gke.log 2>&1 & google=$!
+          sleep 600
+          aws=0; $op implantar eks || aws=1
+          wait "$google" || { cat /tmp/implantar-gke.log; echo "::error::implantação no Google falhou"; exit 1; }
+          cat /tmp/implantar-gke.log; [ "$aws" = 0 ]
           $op cruzar gke eks; $op cruzar eks gke
           $op evidencias gke; $op evidencias eks
           python3 infra/odin/nuvens/relatorio.py publicar implantado "$SAIDA"
