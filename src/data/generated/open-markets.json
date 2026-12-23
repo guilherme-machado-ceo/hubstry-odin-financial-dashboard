@@ -1,111 +1,111 @@
 {
   "schemaVersion": "1.0",
   "methodVersion": "1.0.0",
-  "retrievedAt": "2026-12-15T02:38:10.480Z",
+  "retrievedAt": "2026-12-23T17:57:08.512Z",
   "series": {
     "IRLTLT01USM156N": {
       "sourceId": "fred",
       "title": "Long-Term Government Bond Yields: 10-Year: Main (Including Benchmark) for United States (OECD MEI)",
       "url": "https://fred.stlouisfed.org/series/IRLTLT01USM156N",
       "firstDate": "2014-12-01",
-      "lastDate": "2026-10-01",
-      "n": 143
+      "lastDate": "2026-11-01",
+      "n": 144
     },
     "IRLTLT01MXM156N": {
       "sourceId": "fred",
       "title": "Long-Term Government Bond Yields: 10-Year: Main (Including Benchmark) for Mexico (OECD MEI)",
       "url": "https://fred.stlouisfed.org/series/IRLTLT01MXM156N",
       "firstDate": "2014-12-01",
-      "lastDate": "2026-10-01",
-      "n": 109
+      "lastDate": "2026-11-01",
+      "n": 110
     },
     "INDIRLTLT01STM": {
       "sourceId": "fred",
       "title": "Long-Term Government Bond Yields: 10-Year: Main (Including Benchmark) for India (OECD MEI)",
       "url": "https://fred.stlouisfed.org/series/INDIRLTLT01STM",
       "firstDate": "2014-12-01",
-      "lastDate": "2026-10-01",
-      "n": 143
+      "lastDate": "2026-11-01",
+      "n": 144
     },
     "IRLTLT01ZAM156N": {
       "sourceId": "fred",
       "title": "Long-Term Government Bond Yields: 10-Year: Main (Including Benchmark) for South Africa (OECD MEI)",
       "url": "https://fred.stlouisfed.org/series/IRLTLT01ZAM156N",
       "firstDate": "2014-12-01",
-      "lastDate": "2026-10-01",
-      "n": 143
+      "lastDate": "2026-11-01",
+      "n": 144
     },
     "IRLTLT01CLM156N": {
       "sourceId": "fred",
       "title": "Long-Term Government Bond Yields: 10-Year: Main (Including Benchmark) for Chile (OECD MEI)",
       "url": "https://fred.stlouisfed.org/series/IRLTLT01CLM156N",
       "firstDate": "2014-12-01",
-      "lastDate": "2026-10-01",
-      "n": 143
+      "lastDate": "2026-11-01",
+      "n": 144
     },
     "DEXBZUS": {
       "sourceId": "fred",
       "title": "Brazilian Reals to U.S. Dollar Spot Exchange Rate (Federal Reserve H.10)",
       "url": "https://fred.stlouisfed.org/series/DEXBZUS",
       "firstDate": "2014-12-01",
-      "lastDate": "2026-12-11",
-      "n": 3006
+      "lastDate": "2026-12-18",
+      "n": 3011
     },
     "DEXMXUS": {
       "sourceId": "fred",
       "title": "Mexican Pesos to U.S. Dollar Spot Exchange Rate (Federal Reserve H.10)",
       "url": "https://fred.stlouisfed.org/series/DEXMXUS",
       "firstDate": "2014-12-01",
-      "lastDate": "2026-12-11",
-      "n": 3006
+      "lastDate": "2026-12-18",
+      "n": 3011
     },
     "DEXINUS": {
       "sourceId": "fred",
       "title": "Indian Rupees to U.S. Dollar Spot Exchange Rate (Federal Reserve H.10)",
       "url": "https://fred.stlouisfed.org/series/DEXINUS",
       "firstDate": "2014-12-01",
-      "lastDate": "2026-12-11",
-      "n": 3006
+      "lastDate": "2026-12-18",
+      "n": 3011
     },
     "DEXCHUS": {
       "sourceId": "fred",
       "title": "Chinese Yuan Renminbi to U.S. Dollar Spot Exchange Rate (Federal Reserve H.10)",
       "url": "https://fred.stlouisfed.org/series/DEXCHUS",
       "firstDate": "2014-12-01",
-      "lastDate": "2026-12-11",
-      "n": 3006
+      "lastDate": "2026-12-18",
+      "n": 3011
     },
     "DEXSFUS": {
       "sourceId": "fred",
       "title": "South African Rand to U.S. Dollar Spot Exchange Rate (Federal Reserve H.10)",
       "url": "https://fred.stlouisfed.org/series/DEXSFUS",
       "firstDate": "2014-12-01",
-      "lastDate": "2026-12-11",
-      "n": 3006
+      "lastDate": "2026-12-18",
+      "n": 3011
     },
     "TRM-COP": {
       "sourceId": "banrep-trm",
       "title": "Tasa Representativa del Mercado (TRM), COP por US$",
       "url": "https://www.datos.gov.co/d/32sa-8pi3",
       "firstDate": "2014-12-02",
-      "lastDate": "2026-12-15",
-      "n": 2849
+      "lastDate": "2026-12-23",
+      "n": 2855
     },
     "DCOILBRENTEU": {
       "sourceId": "fred",
       "title": "Crude Oil Prices: Brent - Europe (EIA)",
       "url": "https://fred.stlouisfed.org/series/DCOILBRENTEU",
       "firstDate": "2014-12-01",
-      "lastDate": "2026-12-08",
-      "n": 3053
+      "lastDate": "2026-12-15",
+      "n": 3058
     },
     "DCOILWTICO": {
       "sourceId": "fred",
       "title": "Crude Oil Prices: West Texas Intermediate (WTI) - Cushing, Oklahoma (EIA)",
       "url": "https://fred.stlouisfed.org/series/DCOILWTICO",
       "firstDate": "2014-12-01",
-      "lastDate": "2026-12-08",
-      "n": 3000
+      "lastDate": "2026-12-15",
+      "n": 3005
     }
   },
   "yieldDifferential": {
@@ -122,12 +122,12 @@
         "countryPt": "México",
         "seriesId": "IRLTLT01MXM156N",
         "latest": {
-          "month": "2026-10",
-          "localPct": 9.25,
-          "usPct": 5.13,
-          "bps": 412
+          "month": "2026-11",
+          "localPct": 9.28,
+          "usPct": 4.97,
+          "bps": 431
         },
-        "delta12mBps": -53,
+        "delta12mBps": -56,
         "trend": "narrowing",
         "annual": {}
       },
@@ -137,12 +137,12 @@
         "countryPt": "Índia",
         "seriesId": "INDIRLTLT01STM",
         "latest": {
-          "month": "2026-10",
-          "localPct": 7.38,
-          "usPct": 5.13,
-          "bps": 225
+          "month": "2026-11",
+          "localPct": 7.28,
+          "usPct": 4.97,
+          "bps": 231
         },
-        "delta12mBps": -17,
+        "delta12mBps": -14,
         "trend": "stable",
         "annual": {
           "2015": 564,
@@ -164,12 +164,12 @@
         "countryPt": "África do Sul",
         "seriesId": "IRLTLT01ZAM156N",
         "latest": {
-          "month": "2026-10",
-          "localPct": 8.94,
-          "usPct": 5.13,
-          "bps": 381
+          "month": "2026-11",
+          "localPct": 8.76,
+          "usPct": 4.97,
+          "bps": 379
         },
-        "delta12mBps": -166,
+        "delta12mBps": -124,
         "trend": "narrowing",
         "annual": {
           "2015": 602,
@@ -191,12 +191,12 @@
         "countryPt": "Chile",
         "seriesId": "IRLTLT01CLM156N",
         "latest": {
-          "month": "2026-10",
-          "localPct": 6.05,
-          "usPct": 5.13,
-          "bps": 92
+          "month": "2026-11",
+          "localPct": 6.02,
+          "usPct": 4.97,
+          "bps": 105
         },
-        "delta12mBps": -60,
+        "delta12mBps": -30,
         "trend": "narrowing",
         "annual": {
           "2015": 234,
@@ -280,11 +280,11 @@
         },
         "ytd": {
           "from": "2026-01-02",
-          "to": "2026-12-11",
-          "n": 237,
-          "vol": 15.2
+          "to": "2026-12-18",
+          "n": 242,
+          "vol": 15.1
         },
-        "lastDate": "2026-12-11"
+        "lastDate": "2026-12-18"
       },
       {
         "code": "MXN",
@@ -308,11 +308,11 @@
         },
         "ytd": {
           "from": "2026-01-02",
-          "to": "2026-12-11",
-          "n": 237,
-          "vol": 9.4
+          "to": "2026-12-18",
+          "n": 242,
+          "vol": 9.3
         },
-        "lastDate": "2026-12-11"
+        "lastDate": "2026-12-18"
       },
       {
         "code": "INR",
@@ -336,11 +336,11 @@
         },
         "ytd": {
           "from": "2026-01-02",
-          "to": "2026-12-11",
-          "n": 237,
-          "vol": 5.6
+          "to": "2026-12-18",
+          "n": 242,
+          "vol": 5.5
         },
-        "lastDate": "2026-12-11"
+        "lastDate": "2026-12-18"
       },
       {
         "code": "CNY",
@@ -364,11 +364,11 @@
         },
         "ytd": {
           "from": "2026-01-02",
-          "to": "2026-12-11",
-          "n": 237,
+          "to": "2026-12-18",
+          "n": 242,
           "vol": 2.1
         },
-        "lastDate": "2026-12-11"
+        "lastDate": "2026-12-18"
       },
       {
         "code": "ZAR",
@@ -392,11 +392,11 @@
         },
         "ytd": {
           "from": "2026-01-02",
-          "to": "2026-12-11",
-          "n": 237,
-          "vol": 12.4
+          "to": "2026-12-18",
+          "n": 242,
+          "vol": 12.3
         },
-        "lastDate": "2026-12-11"
+        "lastDate": "2026-12-18"
       },
       {
         "code": "COP",
@@ -420,11 +420,11 @@
         },
         "ytd": {
           "from": "2026-01-03",
-          "to": "2026-12-15",
-          "n": 223,
-          "vol": 13.8
+          "to": "2026-12-23",
+          "n": 229,
+          "vol": 13.9
         },
-        "lastDate": "2026-12-15"
+        "lastDate": "2026-12-23"
       }
     ],
     "gaps": [
@@ -484,8 +484,8 @@
         "2025": 69.14
       },
       "latest": {
-        "date": "2026-12-08",
-        "value": 101.36
+        "date": "2026-12-15",
+        "value": 83.33
       }
     },
     "wti": {
@@ -504,8 +504,8 @@
         "2025": 65.39
       },
       "latest": {
-        "date": "2026-12-08",
-        "value": 84.21
+        "date": "2026-12-15",
+        "value": 77.73
       }
     }
   },
