@@ -12,7 +12,7 @@ import json
 import os
 import subprocess
 import sys
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from statistics import median
 from typing import NamedTuple
@@ -40,12 +40,13 @@ def quando(texto: str) -> datetime:
 
 
 # --- horários -------------------------------------------------------------------------------------
+def _parte(regra: str, valor: int) -> bool:
+    base, _, passo = regra.partition("/")
+    return valor % int(passo or 1) == 0 if base == "*" else int(base) == valor
+
+
 def _campo(regra: str, valor: int) -> bool:
-    for parte in regra.split(","):
-        base, _, passo = parte.partition("/")
-        if base == "*" and valor % int(passo or 1) == 0 or base.isdigit() and int(base) == valor:
-            return True
-    return False
+    return any(_parte(parte, valor) for parte in regra.split(","))
 
 
 def dispara(cron: str, t: datetime) -> bool:
@@ -70,38 +71,43 @@ class Estado(NamedTuple):
     marcas: dict[str, datetime]
 
 
+def horas_de_pausa(marcas: dict[str, datetime], fim: datetime) -> float:
+    if "pausado" not in marcas:
+        return 0.0
+    return max((min(fim, marcas.get("religado", fim)) - marcas["pausado"]).total_seconds() / 3600, 0)
+
+
 def custo(estado: Estado, agora: datetime) -> dict[str, dict[str, float]]:
     """Estimativa pelo tempo ligado, a preço de tabela e sem créditos."""
     fim = min(agora, estado.marcas.get("encerrado", agora))
-    horas = max((fim - estado.inicio).total_seconds() / 3600, 0)
-    pausa = 0.0
-    if "pausado" in estado.marcas:
-        pausa = max((min(fim, estado.marcas.get("religado", fim)) - estado.marcas["pausado"]).total_seconds() / 3600, 0)
-    total = {}
-    for nuvem, itens in PRECO.items():
-        parada = pausa if nuvem == "gke" else 0
-        total[nuvem] = {i: p * (horas - (parada if i.startswith(("máquina", "IP")) else 0)) for i, p in itens.items()}
-    return total
+    ligado = max((fim - estado.inicio).total_seconds() / 3600, 0)
+    maquina_google = ligado - horas_de_pausa(estado.marcas, fim)
+    horas = {("gke", "máquina e2-standard-2"): maquina_google, ("gke", "IP público"): maquina_google}
+    return {n: {i: p * horas.get((n, i), ligado) for i, p in itens.items()} for n, itens in PRECO.items()}
 
 
 def soma(custos: dict[str, dict[str, float]]) -> float:
     return sum(sum(c.values()) for c in custos.values())
 
 
+def _passo_da_pausa(estado: Estado, agora: datetime) -> str | None:
+    marcas = estado.marcas
+    if "religado" in marcas:
+        return None
+    if "pausado" in marcas:
+        return "religar" if agora - marcas["pausado"] >= timedelta(hours=20) else None
+    return "pausar" if agora - estado.inicio >= timedelta(days=3) else None
+
+
 def decidir(estado: Estado, agora: datetime) -> str:
-    marcas, idade = estado.marcas, agora - estado.inicio
+    marcas = estado.marcas
     if "encerrado" in marcas:  # a fatura da AWS leva um dia para fechar
         return "conferir" if agora - marcas["encerrado"] >= timedelta(hours=36) else "nada"
     if agora >= estado.prazo - FOLGA or soma(custo(estado, agora)) >= ENCERRAR_EM:
         return "encerrar"
     if "implantado" not in marcas:
         return "nada"
-    if "pausado" in marcas and "religado" not in marcas:
-        if agora - marcas["pausado"] >= timedelta(hours=20):
-            return "religar"
-    elif idade >= timedelta(days=3) and "pausado" not in marcas:
-        return "pausar"
-    return "nada" if f"diario:{agora.date()}" in marcas else "diario"
+    return _passo_da_pausa(estado, agora) or ("nada" if f"diario:{agora.date()}" in marcas else "diario")
 
 
 # --- GitHub ---------------------------------------------------------------------------------------
@@ -113,30 +119,32 @@ def gh(caminho: str, metodo: str = "GET", **corpo) -> object:
     return json.loads(r.stdout or "null")
 
 
-def _marcas(textos: list[tuple[str, str]]) -> dict[str, datetime]:
-    marcas = {}
-    for texto, data in textos:
-        for pedaco in texto.split("<!-- odin:")[1:]:
-            marcas[pedaco.split(" -->")[0]] = quando(data)
-    return marcas
+def _marcas(escritos: list[dict]) -> dict[str, datetime]:
+    pedacos = [(p.split(" -->")[0], e["created_at"]) for e in escritos for p in e["body"].split("<!-- odin:")[1:]]
+    return {marca: quando(data) for marca, data in pedacos}
+
+
+def _do_robo(caminho: str) -> list[dict]:
+    """Só valem a issue e os comentários escritos pelo robô deste repositório: a issue é pública."""
+    achados, pagina = [], 1
+    while lote := gh(f"{caminho}per_page=100&page={pagina}"):
+        achados += [x for x in lote if x["user"]["login"] == ROBO]
+        pagina += 1
+        if len(lote) < 100:
+            break
+    return achados
+
+
+def _valor(marcas: dict[str, datetime], nome: str) -> str:
+    return next((m[len(nome) + 1:] for m in marcas if m.startswith(nome + ":")), "")
 
 
 def issue_aberta() -> tuple[int, Estado] | None:
-    """Só valem a issue e os comentários escritos pelo robô deste repositório: a issue é pública."""
-    for i in gh(f"repos/{REPO}/issues?state=open&labels=odin-nuvens&per_page=50"):
-        if i["user"]["login"] != ROBO or "pull_request" in i:
-            continue
-        textos = [(i["body"], i["created_at"])]
-        for pagina in range(1, 11):
-            lote = gh(f"repos/{REPO}/issues/{i['number']}/comments?per_page=100&page={pagina}")
-            textos += [(c["body"], c["created_at"]) for c in lote if c["user"]["login"] == ROBO]
-            if len(lote) < 100:
-                break
-        marcas = _marcas(textos)
-        prazo = next(m for m in marcas if m.startswith("prazo:"))[6:]
-        inicio = next(m for m in marcas if m.startswith("inicio:"))[7:]
-        return i["number"], Estado(quando(inicio), quando(prazo), marcas)
-    return None
+    issues = [i for i in _do_robo(f"repos/{REPO}/issues?state=open&labels=odin-nuvens&") if "pull_request" not in i]
+    if not issues:
+        return None
+    marcas = _marcas([issues[0], *_do_robo(f"repos/{REPO}/issues/{issues[0]['number']}/comments?")])
+    return issues[0]["number"], Estado(quando(_valor(marcas, "inicio")), quando(_valor(marcas, "prazo")), marcas)
 
 
 def execucoes_producao(coletor: str, inicio: datetime) -> list[dict]:
@@ -171,54 +179,62 @@ class Periodo(NamedTuple):
         return sum(map(self.vale, previstos(cron, self.inicio, self.fim)))
 
 
+def _por_horario(execucoes: list[dict], coletor: str, periodo: Periodo) -> dict[str, list[dict]]:
+    grupos: dict[str, list[dict]] = {}
+    for e in execucoes:
+        if e["coletor"] == coletor and e["agendado_para"] and periodo.vale(quando(e["agendado_para"])):
+            grupos.setdefault(e["agendado_para"], []).append(e)
+    return grupos
+
+
+def medir(grupos: dict[str, list[dict]], previstas: int) -> Pontualidade:
+    ultimos = [g[-1]["status"] for g in grupos.values()]  # vale a última tentativa de cada horário
+    atrasos = [(quando(g[0]["inicio"]) - quando(a)).total_seconds() / 60 for a, g in grupos.items()]
+    return Pontualidade(previstas, len(grupos), ultimos.count("sucesso") + ultimos.count("inalterado"),
+                        ultimos.count("falha_parcial"), ultimos.count("falha"), atrasos)
+
+
 def pontualidade_nuvem(pasta: Path, nuvem: str, periodo: Periodo) -> dict[str, Pontualidade]:
     execucoes, horarios = _json(pasta, nuvem, "execucoes"), _json(pasta, nuvem, "horarios")
     if execucoes is None or horarios is None:
         return {}
     crons = {h["metadata"]["name"]: h["spec"]["schedule"] for h in horarios["items"]}
-    saida = {}
-    for coletor in PRODUCAO:
-        grupos: dict[str, list[dict]] = {}
-        for e in execucoes:
-            if e["coletor"] == coletor and e["agendado_para"] and periodo.vale(quando(e["agendado_para"])):
-                grupos.setdefault(e["agendado_para"], []).append(e)
-        ultimos = [g[-1]["status"] for g in grupos.values()]  # vale a última tentativa de cada horário
-        saida[coletor] = Pontualidade(
-            periodo.previstas(crons[coletor]), len(grupos),
-            sum(s in ("sucesso", "inalterado") for s in ultimos), ultimos.count("falha_parcial"), ultimos.count("falha"),
-            [(quando(g[0]["inicio"]) - quando(a)).total_seconds() / 60 for a, g in grupos.items()])
-    return saida
+    return {c: medir(_por_horario(execucoes, c, periodo), periodo.previstas(crons[c])) for c in PRODUCAO}
+
+
+def atraso_producao(cron: str, criado: datetime) -> list[float]:
+    """Minutos desde o último horário previsto antes do início; vazio se não houve nenhum em oito dias."""
+    antes = previstos(cron, criado - timedelta(days=8), criado)
+    return [(criado - antes[-1]).total_seconds() / 60] if antes else []
 
 
 def pontualidade_producao(periodo: Periodo) -> dict[str, Pontualidade]:
     saida = {}
     for coletor, cron in CRON_PRODUCAO.items():
         runs = execucoes_producao(coletor, periodo.inicio)
-        atrasos = []
-        for r in runs:  # atraso em relação ao último horário previsto antes do início
-            criado = quando(r["created_at"])
-            if antes := previstos(cron, criado - timedelta(days=8), criado):
-                atrasos.append((criado - antes[-1]).total_seconds() / 60)
-        fins = [r["conclusion"] for r in runs]
-        saida[coletor] = Pontualidade(periodo.previstas(cron), len(runs), fins.count("success"), 0, sum(f not in ("success", None) for f in fins), atrasos)
+        fins = [r["conclusion"] for r in runs if r["conclusion"]]
+        boas = fins.count("success")
+        atrasos = [m for r in runs for m in atraso_producao(cron, quando(r["created_at"]))]
+        saida[coletor] = Pontualidade(periodo.previstas(cron), len(runs), boas, 0, len(fins) - boas, atrasos)
     return saida
 
 
+def _custo_por_servico(filtro: dict, inicio: datetime, agora: datetime) -> dict[str, float]:
+    r = subprocess.run(["aws", "ce", "get-cost-and-usage", "--time-period", f"Start={inicio.date()},End={agora.date() + timedelta(days=1)}",
+                        "--granularity", "DAILY", "--metrics", "UnblendedCost", "--group-by", "Type=DIMENSION,Key=SERVICE",
+                        "--filter", json.dumps(filtro), "--output", "json"], capture_output=True, text=True)
+    if r.returncode:
+        raise RuntimeError(r.stderr.strip()[:200])
+    total: dict[str, float] = {}
+    for g in (g for dia in json.loads(r.stdout)["ResultsByTime"] for g in dia["Groups"]):
+        total[g["Keys"][0]] = total.get(g["Keys"][0], 0) + float(g["Metrics"]["UnblendedCost"]["Amount"])
+    return total
+
+
 def fatura_aws(inicio: datetime, agora: datetime) -> list[str]:
-    def consultar(filtro: dict) -> dict[str, float]:
-        r = subprocess.run(["aws", "ce", "get-cost-and-usage", "--time-period", f"Start={inicio.date()},End={agora.date() + timedelta(days=1)}",
-                            "--granularity", "DAILY", "--metrics", "UnblendedCost", "--group-by", "Type=DIMENSION,Key=SERVICE",
-                            "--filter", json.dumps(filtro), "--output", "json"], capture_output=True, text=True)
-        if r.returncode:
-            raise RuntimeError(r.stderr.strip()[:200])
-        total: dict[str, float] = {}
-        for dia in json.loads(r.stdout)["ResultsByTime"]:
-            for g in dia["Groups"]:
-                total[g["Keys"][0]] = total.get(g["Keys"][0], 0) + float(g["Metrics"]["UnblendedCost"]["Amount"])
-        return total
     credito = {"Dimensions": {"Key": "RECORD_TYPE", "Values": ["Credit"]}}
     try:
-        uso, creditos = consultar({"Not": credito}), consultar(credito)
+        uso, creditos = _custo_por_servico({"Not": credito}, inicio, agora), _custo_por_servico(credito, inicio, agora)
     except RuntimeError as e:
         return [f"Fatura da AWS indisponível agora: {e}"]
     linhas = [f"| {s} | {v:.2f} | {creditos.get(s, 0):.2f} |" for s, v in sorted(uso.items(), key=lambda x: -x[1]) if v >= 0.01]
@@ -236,18 +252,20 @@ def _minutos(atrasos: list[float]) -> str:
     return f"{f(median(atrasos))} / {f(max(atrasos))}"
 
 
-def tabela_pontualidade(pasta: Path, estado: Estado, agora: datetime) -> list[str]:
+def _periodos(estado: Estado, agora: datetime) -> dict[str, Periodo]:
     m = estado.marcas
-    periodo = Periodo(m.get("implantado", estado.inicio), min(agora, m.get("encerrado", agora)))
+    comum = Periodo(m.get("implantado", estado.inicio), min(agora, m.get("encerrado", agora)))
     pausa = (m["pausado"], m.get("religado", agora)) if "pausado" in m else None
-    linhas = ["| Coletor | Onde | Previstas | Feitas | Boas | Parciais | Falhas | Atraso mediano / maior |", "|---|---|---:|---:|---:|---:|---:|---:|"]
-    fontes = {nome: pontualidade_nuvem(pasta, n, periodo._replace(pausa=pausa if n == "gke" else None)) for n, nome in NUVENS.items()}
-    fontes["GitHub (produção)"] = pontualidade_producao(periodo)
-    for coletor in PRODUCAO:
-        for onde, dados in fontes.items():
-            if p := dados.get(coletor):
-                linhas.append(f"| {coletor} | {onde} | {p.previstas} | {p.feitas} | {p.boas} | {p.parciais} | {p.falhas} | {_minutos(p.atrasos)} |")
-    return linhas
+    return {"gke": comum._replace(pausa=pausa), "eks": comum, "producao": comum}
+
+
+def tabela_pontualidade(pasta: Path, estado: Estado, agora: datetime) -> list[str]:
+    periodos = _periodos(estado, agora)
+    fontes = {nome: pontualidade_nuvem(pasta, n, periodos[n]) for n, nome in NUVENS.items()}
+    fontes["GitHub (produção)"] = pontualidade_producao(periodos["producao"])
+    achados = [(c, onde, dados[c]) for c in PRODUCAO for onde, dados in fontes.items() if c in dados]
+    return ["| Coletor | Onde | Previstas | Feitas | Boas | Parciais | Falhas | Atraso mediano / maior |", "|---|---|---:|---:|---:|---:|---:|---:|",
+            *(f"| {c} | {onde} | {p.previstas} | {p.feitas} | {p.boas} | {p.parciais} | {p.falhas} | {_minutos(p.atrasos)} |" for c, onde, p in achados)]
 
 
 def tabela_falhas(pasta: Path) -> list[str]:
@@ -262,15 +280,21 @@ def tabela_falhas(pasta: Path) -> list[str]:
     return ["| Coletor | Fonte ou série | Motivo | Google | AWS |", "|---|---|---|---:|---:|", *linhas[:25]]
 
 
+VAZIO = {"versoes": "–", "coletado_em": "–", "sha256_dados": None}
+
+
+def _linha_arquivo(nome: str, g: dict, a: dict) -> str:
+    if None in (g["sha256_dados"], a["sha256_dados"]):
+        igual = "–"
+    else:
+        igual = "sim" if g["sha256_dados"] == a["sha256_dados"] else "não"
+    return f"| `{nome}` | {g['versoes']} | {a['versoes']} | {g['coletado_em'][:16]} | {a['coletado_em'][:16]} | {igual} |"
+
+
 def tabela_arquivos(pasta: Path) -> list[str]:
-    lados = {n: {a["arquivo"]: a for a in _json(pasta, n, "arquivos") or []} for n in NUVENS}
-    linhas = ["| Arquivo | Versões Google | Versões AWS | Última Google | Última AWS | Mesmo dado agora |", "|---|---:|---:|---|---|---|"]
-    vazio = {"versoes": "–", "coletado_em": "–", "sha256_dados": None}
-    for nome in sorted(set(lados["gke"]) | set(lados["eks"])):
-        g, a = lados["gke"].get(nome, vazio), lados["eks"].get(nome, vazio)
-        igual = "–" if None in (g["sha256_dados"], a["sha256_dados"]) else "sim" if g["sha256_dados"] == a["sha256_dados"] else "não"
-        linhas.append(f"| `{nome}` | {g['versoes']} | {a['versoes']} | {g['coletado_em'][:16]} | {a['coletado_em'][:16]} | {igual} |")
-    return linhas
+    google, aws = ({a["arquivo"]: a for a in _json(pasta, n, "arquivos") or []} for n in NUVENS)
+    return ["| Arquivo | Versões Google | Versões AWS | Última Google | Última AWS | Mesmo dado agora |", "|---|---:|---:|---|---|---|",
+            *(_linha_arquivo(n, google.get(n, VAZIO), aws.get(n, VAZIO)) for n in sorted(google.keys() | aws.keys()))]
 
 
 def continuidade(pasta: Path, estado: Estado) -> list[str]:
@@ -298,27 +322,34 @@ def _trecho(pasta: Path, nome: str, senao: str) -> list[str]:
     return ["```", arquivo.read_text(encoding="utf-8").strip(), "```"] if arquivo.exists() else [senao]
 
 
+def _iguais(pasta: Path) -> list[str]:
+    return ["### Mesmas imagens nas duas nuvens", *_trecho(pasta, "digests.txt", "Os códigos das imagens estão no comentário de implantação."),
+            "### Cópias cruzadas", *_trecho(pasta, "copias-cruzadas.txt", "**Não concluídas nesta execução.**")]
+
+
+def _historicos(pasta: Path) -> list[str]:
+    return [linha for n, nome in NUVENS.items() for linha in (f"### Histórico: {nome}", *_trecho(pasta, f"{n}/historico-conferido.json", "**Não conferido.**"))]
+
+
+def _limpeza(pasta: Path) -> list[str]:
+    return ["", "### Limpeza", *_trecho(pasta, "limpeza.txt", "**Limpeza não confirmada. O desligamento automático segue ativo; veja o log.**")]
+
+
+TITULOS = {"implantado": "Implantação concluída", "diario": "Relatório do dia", "pausado": "Google desligado para o teste de continuidade",
+           "religado": "Google religado", "encerrado": "Relatório final", "conferido": "Conferência após o encerramento"}
+SECOES = {"implantado": ("iguais", "historicos", "coletas", "custo"), "diario": ("coletas", "continuidade", "custo", "fatura"),
+          "pausado": ("continuidade", "custo"), "religado": ("coletas", "continuidade", "custo"),
+          "encerrado": ("iguais", "coletas", "continuidade", "limpeza", "custo", "fatura"), "conferido": ("limpeza", "custo", "fatura")}
+
+
 def montar(tipo: str, pasta: Path, estado: Estado, agora: datetime) -> str:
-    titulo = {"implantado": "Implantação concluída", "diario": "Relatório do dia", "pausado": "Google desligado para o teste de continuidade",
-              "religado": "Google religado", "encerrado": "Relatório final", "conferido": "Conferência após o encerramento"}[tipo]
-    partes = [f"## {titulo}: {agora:%d/%m/%Y %H:%M} UTC", os.environ.get("ODIN_AVISO", "")]
-    if tipo in ("implantado", "encerrado"):
-        partes += ["### Mesmas imagens nas duas nuvens", *_trecho(pasta, "digests.txt", "Os códigos das imagens estão no comentário de implantação.")]
-        partes += ["### Cópias cruzadas", *_trecho(pasta, "copias-cruzadas.txt", "**Não concluídas nesta execução.**")]
-    if tipo == "implantado":
-        iguais = {n: (pasta / n / "historico-conferido.json") for n in NUVENS}
-        for n, arquivo in iguais.items():
-            partes += [f"### Histórico no {NUVENS[n]}", *_trecho(pasta, f"{n}/{arquivo.name}", "**Não conferido.**")]
-    if tipo not in ("pausado", "conferido"):
-        partes += ["### Coletas", *tabela_pontualidade(pasta, estado, agora), "", "### Falhas de fonte", *tabela_falhas(pasta), "", "### Dados", *tabela_arquivos(pasta)]
-    if tipo != "implantado":
-        partes += ["", "### Continuidade", *continuidade(pasta, estado)] if tipo != "conferido" else []
-    if tipo in ("encerrado", "conferido"):
-        partes += ["", "### Limpeza", *_trecho(pasta, "limpeza.txt", "**Limpeza não confirmada. O desligamento automático segue ativo; veja o log.**")]
-    partes += ["", "### Custo", *tabela_custo(estado, agora)]
-    if tipo in ("diario", "encerrado", "conferido"):
-        partes += ["", *fatura_aws(estado.inicio, agora)]
-    return "\n".join(p for i, p in enumerate(partes) if p or i > 1)
+    escrever = {
+        "iguais": lambda: _iguais(pasta), "historicos": lambda: _historicos(pasta), "limpeza": lambda: _limpeza(pasta),
+        "coletas": lambda: ["### Coletas", *tabela_pontualidade(pasta, estado, agora), "", "### Falhas de fonte", *tabela_falhas(pasta), "", "### Dados", *tabela_arquivos(pasta)],
+        "continuidade": lambda: ["", "### Continuidade", *continuidade(pasta, estado)],
+        "custo": lambda: ["", "### Custo", *tabela_custo(estado, agora)], "fatura": lambda: ["", *fatura_aws(estado.inicio, agora)]}
+    partes = [f"## {TITULOS[tipo]}: {agora:%d/%m/%Y %H:%M} UTC", os.environ.get("ODIN_AVISO", ""), ""]
+    return "\n".join(partes + [linha for s in SECOES[tipo] for linha in escrever[s]()])
 
 
 # --- comandos -------------------------------------------------------------------------------------
@@ -337,32 +368,42 @@ def abrir() -> None:
         f"<!-- odin:inicio:{inicio:%Y-%m-%dT%H:%M:%SZ} --><!-- odin:prazo:{prazo:%Y-%m-%dT%H:%M:%SZ} -->"))
 
 
-def comando_decidir() -> None:
-    achada, pedida = issue_aberta(), os.environ.get("ODIN_ACAO") or "automatica"
-    acao = pedida
-    if pedida == "automatica":
-        acao = decidir(achada[1], datetime.now(UTC)) if achada else "nada"
-    elif pedida != "implantar" and not achada:
+def _acao(achada: tuple[int, Estado] | None, pedida: str) -> str:
+    if not achada and pedida not in ("automatica", "implantar"):
         raise SystemExit("Não há teste em andamento.")
+    if pedida != "automatica":
+        return pedida
+    return decidir(achada[1], datetime.now(UTC)) if achada else "nada"
+
+
+def comando_decidir() -> None:
+    achada = issue_aberta()
+    acao = _acao(achada, os.environ.get("ODIN_ACAO") or "automatica")
     marcas = achada[1].marcas if achada else {}
     google = "pausado" not in marcas or "religado" in marcas
-    retrato = next((m[8:] for m in marcas if m.startswith("retrato:")), "")
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
-        f.write(f"acao={acao}\ngoogle_ligado={str(google).lower()}\nretrato={retrato}\n")
+        f.write(f"acao={acao}\ngoogle_ligado={str(google).lower()}\nretrato={_valor(marcas, 'retrato')}\n")
     print("Ação:", acao)
+
+
+def _marcas_novas(tipo: str, pasta: Path) -> list[str]:
+    if tipo == "diario":
+        return [f"diario:{datetime.now(UTC).date()}"]
+    if os.environ.get("ODIN_AVISO"):  # algo faltou: sem a marca, o passo será repetido
+        return []
+    if tipo == "pausado":
+        return [tipo, "retrato:" + (pasta / "retrato-pausa.sha256").read_text().strip()]
+    return [tipo]
 
 
 def publicar(tipo: str, pasta: Path) -> None:
     numero, estado = issue_aberta()
     texto = montar(tipo, pasta, estado, datetime.now(UTC))
     (pasta / f"relatorio-{tipo}.md").write_text(texto, encoding="utf-8")
-    marcas = [f"diario:{date.today()}"] if tipo == "diario" else [] if os.environ.get("ODIN_AVISO") else [tipo]
-    retrato = pasta / "retrato-pausa.sha256"
-    if tipo == "pausado":
-        marcas.append(f"retrato:{retrato.read_text().strip()}")
-    rodape = f"\n\n[Execução completa](https://github.com/{REPO}/actions/runs/{os.environ.get('GITHUB_RUN_ID', '')})\n" + "".join(f"<!-- odin:{m} -->" for m in marcas)
-    gh(f"repos/{REPO}/issues/{numero}/comments", "POST", body=texto[:60000] + rodape)
-    if tipo == "conferido" and (pasta / "limpeza.txt").exists():
+    marcas = "".join(f"<!-- odin:{m} -->" for m in _marcas_novas(tipo, pasta))
+    execucao = f"https://github.com/{REPO}/actions/runs/{os.environ.get('GITHUB_RUN_ID', '')}"
+    gh(f"repos/{REPO}/issues/{numero}/comments", "POST", body=f"{texto[:60000]}\n\n[Execução completa]({execucao})\n{marcas}")
+    if tipo == "conferido":
         gh(f"repos/{REPO}/issues/{numero}", "PATCH", state="closed")
 
 
