@@ -6,7 +6,7 @@
 # Os coletores e validadores são copiados de scripts/, sem alteração.
 FROM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS node
 
-FROM python:3.12-slim-bookworm AS base
+FROM python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2 AS base
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=/app/infra/odin ODIN_APP=/app HOME=/tmp MPLCONFIGDIR=/tmp
 WORKDIR /app
 COPY infra/odin/requirements.txt /tmp/requirements.txt

@@ -55,10 +55,11 @@ test "$BOAS" -ge 1 || { echo "::error::nenhuma coleta real chegou ao banco"; exi
 echo "== 4. Perda do pod do banco"
 ferramenta retrato-antes odin --retrato > "$SAIDA/antes.json"
 UID1=$(K get pod postgres-0 -o jsonpath='{.metadata.uid}'); INICIO=$(date +%s)
-K delete pod postgres-0 --grace-period=0 --force 2>/dev/null
-until [ -n "$(K get pod postgres-0 -o jsonpath='{.metadata.uid}' 2>/dev/null)" ] && [ "$(K get pod postgres-0 -o jsonpath='{.metadata.uid}')" != "$UID1" ]; do sleep 1; done
+K delete pod postgres-0 --wait=true
+until UID2=$(K get pod postgres-0 -o jsonpath='{.metadata.uid}' 2>/dev/null) && [ "$UID2" != "$UID1" ]; do sleep 1; done
 K wait --for=condition=Ready pod/postgres-0 --timeout=240s
-echo "Banco de volta em $(( $(date +%s) - INICIO )) s" | tee "$SAIDA/recuperacao.txt"
+test "$(SQL -tAc "SELECT 1")" = 1
+echo "Pod excluído e banco respondendo em $(( $(date +%s) - INICIO )) s" | tee "$SAIDA/recuperacao.txt"
 ferramenta retrato-depois odin --retrato > "$SAIDA/depois.json"
 cmp "$SAIDA/antes.json" "$SAIDA/depois.json" && echo "Dados idênticos após a perda do pod." | tee -a "$SAIDA/recuperacao.txt"
 

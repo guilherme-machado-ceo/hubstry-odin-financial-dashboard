@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from pathlib import Path
 
 import psycopg
@@ -14,8 +15,15 @@ SQL = Path(__file__).resolve().parent.parent / "sql"
 
 def conectar() -> psycopg.Connection:
     # Sem DATABASE_URL, a libpq usa as variáveis PG* (PGHOST, PGUSER, PGPASSWORD...).
-    con = psycopg.connect(os.environ.get("DATABASE_URL", ""), autocommit=False, options="-c search_path=odin")
-    return con
+    # O banco pode estar subindo ou sendo reiniciado: espera até um minuto antes de desistir.
+    limite = time.monotonic() + 60
+    while True:
+        try:
+            return psycopg.connect(os.environ.get("DATABASE_URL", ""), options="-c search_path=odin", connect_timeout=10)
+        except psycopg.OperationalError:
+            if time.monotonic() > limite:
+                raise
+            time.sleep(3)
 
 
 def migrar(con: psycopg.Connection) -> None:
