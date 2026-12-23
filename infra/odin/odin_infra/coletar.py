@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import os
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -65,34 +64,36 @@ def classificar(texto: str) -> str:
     return "fonte_indisponivel" if REDE.search(texto) else "falhou"
 
 
+def _skip(m):
+    return m[1], (classificar(m[2]), m[2])
+
+
+def _cotacao(m):
+    return f"quotes.{m[2]}", None if m[1] == "OK" else (classificar(m[3]), m[3].strip())
+
+
+def _serie(m):
+    return f"serie.{m[1]}", (classificar(m[2]), m[2])
+
+
+PADROES = [(re.compile(r"SKIP (.+?): (.*)"), _skip), (re.compile(r"(OK|FAIL) +quotes (\w+)\b(.*)"), _cotacao),
+           (re.compile(r"\[error\] ([\w-]+): falha na coleta \((.*)\)"), _serie)]
+
+
 def falhas_no_log(log: str) -> dict[str, tuple[str, str]]:
     """Falhas que o coletor registrou e das quais não se recuperou na mesma execução.
 
     Os coletores isolam cada fonte e podem terminar com código 0 mesmo quando uma delas falha.
     """
-    itens: dict[str, tuple[str, str]] = {}
-    for linha in log.splitlines():
-        if m := re.match(r"SKIP (.+?): (.*)", linha):
-            itens[m[1]] = (classificar(m[2]), m[2])
-        elif m := re.match(r"(OK|FAIL) +quotes (\w+)\b(.*)", linha):
-            nome = f"quotes.{m[2]}"
-            if m[1] == "OK":
-                itens.pop(nome, None)
-            else:
-                itens[nome] = (classificar(m[3]), m[3].strip())
-        elif m := re.match(r"\[error\] ([\w-]+): falha na coleta \((.*)\)", linha):
-            itens[f"serie.{m[1]}"] = (classificar(m[2]), m[2])
-    return itens
+    achados = [ler(m) for linha in log.splitlines() for padrao, ler in PADROES if (m := padrao.match(linha))]
+    return {nome: falha for nome, falha in dict(achados).items() if falha}
 
 
 def rodar(comando: list[str], pasta: Path) -> tuple[int, str]:
     ambiente = {k: v for k, v in os.environ.items() if not k.startswith("PG") and k not in ("DATABASE_URL", "GITHUB_ACTIONS", "GITHUB_STEP_SUMMARY")}
     ambiente["ODIN_DATA_DIR"] = PD
-    try:
-        r = subprocess.run(comando, cwd=pasta, env=ambiente, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", timeout=1500)
-        return r.returncode, r.stdout
-    except subprocess.TimeoutExpired as e:
-        return 124, f"{(e.stdout or b'').decode(errors='replace') if isinstance(e.stdout, bytes) else e.stdout or ''}\ntimeout: o coletor passou de 25 minutos"
+    r = subprocess.run(["timeout", "1500", *comando], cwd=pasta, env=ambiente, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+    return r.returncode, r.stdout + ("\ntimeout: o coletor passou de 25 minutos" if r.returncode == 124 else "")
 
 
 def ultima_linha(log: str) -> str:
@@ -108,39 +109,48 @@ def semear(con: psycopg.Connection, pasta: Path) -> None:
         destino.write_bytes(conteudo)
 
 
-def executar_passo(con: psycopg.Connection, passo: Passo, pasta: Path, execucao: str, log: list[str]) -> dict[str, tuple[str, str | None]]:
-    antes = {a: (pasta / a).read_bytes() if (pasta / a).exists() else None for a in passo.arquivos.values()}
+Itens = dict[str, tuple[str, "str | None"]]
+
+
+def ler(caminho: Path) -> bytes | None:
+    return caminho.read_bytes() if caminho.exists() else None
+
+
+def reprovados(passo: Passo, pasta: Path, escritos: set[str], log: list[str]) -> Itens:
+    """Roda o validador do próprio coletor. O do diário cobre só as cotações, como no workflow atual."""
+    alvo = escritos & ({"quotes"} if "quotes" in passo.arquivos else set(passo.arquivos))
+    if not passo.validador or not alvo:
+        return {}
+    codigo, saida = rodar(passo.validador, pasta)
+    log.append(saida)
+    return {nome: ("bloqueado_validacao", ultima_linha(saida)) for nome in alvo} if codigo else {}
+
+
+def registrar(con: psycopg.Connection, arquivo: str, conteudo: bytes, execucao: str) -> tuple[str, str | None]:
+    try:
+        with con.transaction():
+            _, _, mudou = banco.gravar(con, arquivo, conteudo, execucao)
+        return ("atualizado" if mudou else "inalterado"), None
+    except (psycopg.Error, KeyError, TypeError, ValueError) as e:
+        return "falhou", f"gravação recusada: {type(e).__name__}: {e}"[:500]
+
+
+def executar_passo(con: psycopg.Connection, passo: Passo, pasta: Path, execucao: str, log: list[str]) -> Itens:
+    antes = {nome: ler(pasta / arquivo) for nome, arquivo in passo.arquivos.items()}
     if passo.usa_anterior:
-        principal = next(iter(passo.arquivos.values()))
-        if antes[principal] is not None:
-            (pasta / "anterior.json").write_bytes(antes[principal])
+        (pasta / "anterior.json").write_bytes(next(iter(antes.values())) or b"")
     codigo, saida = rodar(passo.comando, pasta)
     log.append(saida)
+    itens: Itens = dict(falhas_no_log(saida))
     if codigo:
-        motivo = ultima_linha(saida)
-        return {**falhas_no_log(saida), **{nome: (classificar(saida), motivo) for nome in passo.arquivos}}
-
-    itens: dict[str, tuple[str, str | None]] = dict(falhas_no_log(saida))
-    escritos = {n: a for n, a in passo.arquivos.items() if (pasta / a).exists() and (pasta / a).read_bytes() != antes[a]}
-    # O validador diário cobre só as cotações, como no workflow atual.
-    alvo_validador = {"quotes"} if "quotes" in passo.arquivos else set(passo.arquivos)
-    if passo.validador and alvo_validador & set(escritos):
-        codigo, saida_validador = rodar(passo.validador, pasta)
-        log.append(saida_validador)
-        if codigo:
-            for nome in alvo_validador & set(escritos):
-                itens[nome] = ("bloqueado_validacao", ultima_linha(saida_validador))
-                del escritos[nome]
-    for nome, arquivo in passo.arquivos.items():
-        if nome in escritos:
-            try:
-                with con.transaction():
-                    _, _, mudou = banco.gravar(con, arquivo, (pasta / arquivo).read_bytes(), execucao)
-                itens[nome] = ("atualizado" if mudou else "inalterado", None)
-            except (psycopg.Error, KeyError, TypeError, ValueError) as e:
-                itens[nome] = ("falhou", f"gravação recusada: {type(e).__name__}: {e}"[:500])
-        elif nome not in itens:
-            itens[nome] = ("falhou", "o coletor terminou sem gravar o arquivo")
+        return itens | {nome: (classificar(saida), ultima_linha(saida)) for nome in passo.arquivos}
+    depois = {nome: ler(pasta / arquivo) for nome, arquivo in passo.arquivos.items()}
+    escritos = {nome for nome in depois if depois[nome] != antes[nome]}
+    itens |= reprovados(passo, pasta, escritos, log)
+    for nome in passo.arquivos.keys() - itens.keys() - escritos:
+        itens[nome] = ("falhou", "o coletor terminou sem gravar o arquivo")
+    for nome in escritos - itens.keys():
+        itens[nome] = registrar(con, passo.arquivos[nome], depois[nome], execucao)
     return itens
 
 
@@ -154,27 +164,29 @@ def resumir(itens: dict[str, tuple[str, str | None]]) -> str:
     return "sucesso" if "atualizado" in estados else "inalterado"
 
 
+def executar(con: psycopg.Connection, nome: str, execucao: str, log: list[str]) -> tuple[str, Itens]:
+    itens: Itens = {}
+    try:
+        with tempfile.TemporaryDirectory(prefix="odin-", ignore_cleanup_errors=True) as pasta:
+            semear(con, Path(pasta))
+            con.commit()
+            for passo in COLETORES[nome]:
+                itens.update(executar_passo(con, passo, Path(pasta), execucao, log))
+                con.commit()
+        return resumir(itens), itens
+    except Exception as e:  # a execução precisa terminar registrada, qualquer que seja a causa
+        con.rollback()
+        return "falha", itens | {"execucao": ("falhou", f"{type(e).__name__}: {e}"[:500])}
+
+
 def coletar(nome: str) -> int:
-    execucao, log, itens = str(uuid.uuid4()), [], {}
+    execucao, log = str(uuid.uuid4()), []
     with banco.conectar() as con:
         banco.migrar(con)
         con.execute("INSERT INTO execucao (id,coletor,ambiente,inicio,status) VALUES (%s,%s,%s,%s,'em_andamento')",
                     (execucao, nome, os.environ.get("ODIN_AMBIENTE", "local"), datetime.now(timezone.utc)))
         con.commit()
-        pasta = Path(tempfile.mkdtemp(prefix="odin-"))
-        try:
-            semear(con, pasta)
-            con.commit()
-            for passo in COLETORES[nome]:
-                itens.update(executar_passo(con, passo, pasta, execucao, log))
-                con.commit()
-            status = resumir(itens)
-        except Exception as e:  # a execução precisa terminar registrada, qualquer que seja a causa
-            con.rollback()
-            status = "falha"
-            itens["execucao"] = ("falhou", f"{type(e).__name__}: {e}"[:500])
-        finally:
-            shutil.rmtree(pasta, ignore_errors=True)
+        status, itens = executar(con, nome, execucao, log)
         codigo = {"sucesso": 0, "inalterado": 0, "falha_parcial": 2}.get(status, 1)
         with con.cursor() as cur:
             cur.executemany("INSERT INTO execucao_item VALUES (%s,%s,%s,%s)", [(execucao, k, s, d) for k, (s, d) in itens.items()])

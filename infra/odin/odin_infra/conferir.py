@@ -26,21 +26,32 @@ def retrato(con) -> dict:
         f"SELECT count(*), md5(coalesce(string_agg(h, '' ORDER BY h), '')) FROM (SELECT md5({c}) h FROM {t}) x").fetchone())) for t, c in TABELAS.items()}
 
 
+def versoes_no_banco(con) -> dict:
+    return {(c, a): bytes(b) for c, a, b in con.execute(
+        "SELECT commit_sha, c.arquivo, conteudo FROM snapshot_commit c JOIN snapshot s ON s.id=c.snapshot_id")}
+
+
+def valores_no_banco(con) -> set:
+    return {(s, r.isoformat(), e, v, p) for s, r, e, v, p in con.execute(
+        """SELECT serie, referencia AT TIME ZONE 'UTC', CASE WHEN emitido_em='-infinity' THEN '-infinity'
+           ELSE to_char(emitido_em AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS') END, valor, preliminar FROM observacao""")}
+
+
+def chave_do_valor(o: ex.Valor) -> tuple:
+    return o.serie, o.referencia[:-6], o.emitido_em[:19], o.valor, o.preliminar
+
+
 def contra_manifesto(con, pasta: Path) -> dict:
-    manifesto, erros, valores = conferir(pasta), [], 0
-    no_banco = {(c, a): (s, bytes(b)) for c, a, s, b in con.execute(
-        "SELECT commit_sha, c.arquivo, sha256, conteudo FROM snapshot_commit c JOIN snapshot s ON s.id=c.snapshot_id")}
-    tudo = {(s, r.isoformat(), str(e), v, p) for s, r, e, v, p in con.execute(
-        "SELECT serie, referencia AT TIME ZONE 'UTC', CASE WHEN emitido_em='-infinity' THEN '-infinity' ELSE to_char(emitido_em AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS') END, valor, preliminar FROM observacao")}
+    manifesto, versoes, tudo = conferir(pasta), versoes_no_banco(con), valores_no_banco(con)
+    erros, valores = [], 0
     for v in manifesto["versoes"]:
-        achado = no_banco.get((v["commit"], v["arquivo"]))
-        if not achado or achado[0] != v["sha256"] or ex.sha256(achado[1]) != v["sha256"]:
+        conteudo = versoes.get((v["commit"], v["arquivo"]), b"")
+        if ex.sha256(conteudo) != v["sha256"]:
             erros.append(f"{v['arquivo']}@{v['commit'][:8]}")
             continue
-        for o in ex.CATALOGO[v["arquivo"]][0](json.loads(achado[1])):
-            valores += 1
-            if (o.serie, o.referencia[:-6], o.emitido_em[:19] if o.emitido_em != "-infinity" else o.emitido_em, o.valor, o.preliminar) not in tudo:
-                erros.append(f"valor ausente: {o.serie} {o.referencia}")
+        chaves = [chave_do_valor(o) for o in ex.CATALOGO[v["arquivo"]][0](json.loads(conteudo))]
+        valores += len(chaves)
+        erros += [f"valor ausente: {c[0]} {c[1]}" for c in chaves if c not in tudo]
     return {"versoes_conferidas": len(manifesto["versoes"]), "valores_conferidos": valores, "erros": len(erros), "exemplos": erros[:5]}
 
 

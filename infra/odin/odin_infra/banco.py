@@ -38,6 +38,28 @@ def migrar(con: psycopg.Connection) -> None:
     con.execute("SET search_path = odin")
 
 
+INSERIR_SNAPSHOT = """INSERT INTO snapshot (arquivo,sha256,sha256_dados,bytes,coletado_em,conteudo,execucao_id)
+                      VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING id"""
+
+
+def _gravar_valores(con: psycopg.Connection, valores, sid: int, quando: str) -> None:
+    linhas = {(v.serie, v.referencia, v.emitido_em, v.valor, v.preliminar): v for v in valores}
+    con.execute("CREATE TEMP TABLE IF NOT EXISTS carga (LIKE odin.observacao) ON COMMIT DELETE ROWS")
+    con.execute("TRUNCATE carga")
+    with con.cursor().copy("COPY carga (serie,referencia,emitido_em,valor,unidade,natureza,preliminar,fonte_id,snapshot_id,visto_em) FROM STDIN") as copia:
+        for v in linhas.values():
+            copia.write_row((*v, sid, quando))
+    con.execute("""INSERT INTO observacao SELECT * FROM carga
+                   ON CONFLICT (serie,referencia,emitido_em,valor,preliminar)
+                   DO UPDATE SET visto_em = greatest(observacao.visto_em, EXCLUDED.visto_em)""")
+
+
+def _gravar_noticias(con: psycopg.Connection, noticias, sid: int) -> None:
+    for n in noticias:
+        con.execute("INSERT INTO noticia VALUES (%s,%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING",
+                    (ex.sha256(n.url.encode()), n.titulo, n.url, n.veiculo, n.publicado_em, n.tema, sid))
+
+
 def gravar(con: psycopg.Connection, arquivo: str, conteudo: bytes, execucao: str | None = None) -> tuple[int, bool, bool]:
     """Grava o arquivo e seus valores numa transação do chamador.
 
@@ -52,21 +74,8 @@ def gravar(con: psycopg.Connection, arquivo: str, conteudo: bytes, execucao: str
         return existente[0], False, False
     anterior = con.execute("SELECT sha256_dados FROM snapshot WHERE arquivo=%s AND coletado_em<=%s ORDER BY coletado_em DESC, id DESC LIMIT 1",
                            (arquivo, quando)).fetchone()
-    sid = con.execute(
-        "INSERT INTO snapshot (arquivo,sha256,sha256_dados,bytes,coletado_em,conteudo,execucao_id) VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING id",
-        (arquivo, sha, dados, len(conteudo), quando, conteudo, execucao)).fetchone()[0]
+    sid = con.execute(INSERIR_SNAPSHOT, (arquivo, sha, dados, len(conteudo), quando, conteudo, execucao)).fetchone()[0]
     valores, noticias = ex.CATALOGO[arquivo]
-    linhas = {(v.serie, v.referencia, v.emitido_em, v.valor, v.preliminar): v for v in valores(payload)}
-    if linhas:
-        con.execute("CREATE TEMP TABLE IF NOT EXISTS carga (LIKE odin.observacao) ON COMMIT DELETE ROWS")
-        con.execute("TRUNCATE carga")
-        with con.cursor().copy("COPY carga (serie,referencia,emitido_em,valor,unidade,natureza,preliminar,fonte_id,snapshot_id,visto_em) FROM STDIN") as copia:
-            for v in linhas.values():
-                copia.write_row((*v, sid, quando))
-        con.execute("""INSERT INTO observacao SELECT * FROM carga
-                       ON CONFLICT (serie,referencia,emitido_em,valor,preliminar)
-                       DO UPDATE SET visto_em = greatest(observacao.visto_em, EXCLUDED.visto_em)""")
-    for n in noticias(payload):
-        con.execute("INSERT INTO noticia VALUES (%s,%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING",
-                    (ex.sha256(n.url.encode()), n.titulo, n.url, n.veiculo, n.publicado_em, n.tema, sid))
-    return sid, True, anterior is None or anterior[0] != dados
+    _gravar_valores(con, valores(payload), sid, quando)
+    _gravar_noticias(con, noticias(payload), sid)
+    return sid, True, anterior != (dados,)

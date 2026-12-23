@@ -12,6 +12,7 @@ import json
 import re
 import unicodedata
 from datetime import datetime, timezone
+from itertools import chain
 from typing import Any, Iterator, NamedTuple
 
 SEM_EMISSAO = "-infinity"
@@ -81,10 +82,9 @@ def chave(texto: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", ascii_).strip("-")
 
 
-def _v(serie: str, ref: str, valor: Any, unidade: str, natureza: str, fonte: str,
-       emitido: str = SEM_EMISSAO, preliminar: bool = False) -> Iterator[Valor]:
+def _v(serie: str, ref: str, valor: Any, unidade: str, natureza: str, fonte: str, **extra: Any) -> Iterator[Valor]:
     if valor is not None:  # ausência na fonte continua ausência: nunca vira zero
-        yield Valor(serie, instante(ref), emitido, float(valor), unidade, natureza, preliminar, fonte)
+        yield Valor(serie, instante(ref), extra.get("emitido", SEM_EMISSAO), float(valor), unidade, natureza, extra.get("preliminar", False), fonte)
 
 
 def cripto(p):
@@ -116,21 +116,34 @@ def cotacoes(p):
         yield from _v(f"cotacao.{nome}", q["date"], q["value"], unidade, "observacao", fonte)
 
 
+def _safra(c):
+    for m in c["series"]:
+        yield from _v(f"safra.{chave(c['name'])}.producao", m["period"], m["tonnes"], "t", "estimativa", "ibge")
+
+
+def _ndvi(n):
+    serie = f"ndvi.{chave(n['id'])}"
+    yield from _v(serie, n["compositeDate"], n["current"], "indice", "derivado", "nasa-modis")
+    yield from _v(serie, n["previousYearDate"], n["previousYear"], "indice", "derivado", "nasa-modis")
+
+
 def agro(p):
-    for c in p["lspa"]:
-        for m in c["series"]:
-            yield from _v(f"safra.{chave(c['name'])}.producao", m["period"], m["tonnes"], "t", "estimativa", "ibge")
-    for n in p["ndvi"]:
-        for data, valor in ((n["compositeDate"], n["current"]), (n["previousYearDate"], n["previousYear"])):
-            yield from _v(f"ndvi.{chave(n['id'])}", data, valor, "indice", "derivado", "nasa-modis")
+    return chain(chain.from_iterable(map(_safra, p["lspa"])), chain.from_iterable(map(_ndvi, p["ndvi"])))
+
+
+CAMPOS_AIFS = (("t2mC", "temperatura", "°C"), ("wind10mMs", "vento", "m/s"), ("mslHPa", "pressao", "hPa"))
+
+
+def _previsao(cidade, emitido):
+    for passo in cidade["forecast"]:
+        for campo, nome, unidade in CAMPOS_AIFS:
+            yield from _v(f"previsao.{chave(cidade['city'])}.{nome}", passo["time"], passo.get(campo), unidade, "previsao", "ecmwf", emitido=emitido)
 
 
 def aifs(p):
     emitido = instante(p["initTime"])
-    for c in p["data"]["cities"]:
-        for passo in c["forecast"]:
-            for campo, nome, unidade in (("t2mC", "temperatura", "°C"), ("wind10mMs", "vento", "m/s"), ("mslHPa", "pressao", "hPa")):
-                yield from _v(f"previsao.{chave(c['city'])}.{nome}", passo["time"], passo.get(campo), unidade, "previsao", "ecmwf", emitido)
+    for cidade in p["data"]["cities"]:
+        yield from _previsao(cidade, emitido)
 
 
 def enso(p):
@@ -146,24 +159,35 @@ def chuva(p):
             yield from _v(f"chuva.{chave(e['code'])}.total-mensal", f"{ano + a}-{m + 1:02d}", mm, "mm", "derivado", "uniplu")
 
 
+def _anual(serie, anos, unidade, fonte):
+    for ano, valor in anos.items():
+        yield from _v(serie, ano, valor, unidade, "derivado", fonte)
+
+
+def _juros(c):
+    serie = f"juros10a.{chave(c['flag'])}.diferencial-eua"
+    yield from _v(serie, c["latest"]["month"], c["latest"]["bps"], "pb", "derivado", "ocde-fred")
+    yield from _anual(serie + ".media-anual", c["annual"], "pb", "ocde-fred")
+
+
+def _cambio(c):
+    serie, corrente = f"cambio.{chave(c['code'])}.volatilidade", c.get("ytd")
+    yield from _anual(serie + ".anual", c["annual"], "%", "cambio")
+    if corrente:
+        yield from _v(serie + ".ano-corrente", corrente["to"], corrente["vol"], "%", "derivado", "cambio")
+
+
+def _petroleo(nome, o):
+    if o:
+        yield from _anual(f"cotacao.{nome}.media-anual", o["annual"], "USD/bbl", "eia-fred")
+        yield from _v(f"cotacao.{nome}", o["latest"]["date"], o["latest"]["value"], "USD/bbl", "observacao", "eia-fred")
+
+
 def mercados(p):
-    for c in p["yieldDifferential"]["countries"]:
-        serie = f"juros10a.{chave(c['flag'])}.diferencial-eua"
-        yield from _v(serie, c["latest"]["month"], c["latest"]["bps"], "pb", "derivado", "ocde-fred")
-        for a, v in c["annual"].items():
-            yield from _v(serie + ".media-anual", a, v, "pb", "derivado", "ocde-fred")
-    for c in p["fxVolatility"]["currencies"]:
-        serie = f"cambio.{chave(c['code'])}.volatilidade"
-        for a, v in c["annual"].items():
-            yield from _v(serie + ".anual", a, v, "%", "derivado", "cambio")
-        if c.get("ytd"):
-            yield from _v(serie + ".ano-corrente", c["ytd"]["to"], c["ytd"]["vol"], "%", "derivado", "cambio")
-    for nome in ("brent", "wti"):
-        o = p["oil"].get(nome)
-        if o:
-            for a, v in o["annual"].items():
-                yield from _v(f"cotacao.{nome}.media-anual", a, v, "USD/bbl", "derivado", "eia-fred")
-            yield from _v(f"cotacao.{nome}", o["latest"]["date"], o["latest"]["value"], "USD/bbl", "observacao", "eia-fred")
+    return chain(
+        chain.from_iterable(map(_juros, p["yieldDifferential"]["countries"])),
+        chain.from_iterable(map(_cambio, p["fxVolatility"]["currencies"])),
+        _petroleo("brent", p["oil"].get("brent")), _petroleo("wti", p["oil"].get("wti")))
 
 
 def noticias(p) -> Iterator[Noticia]:
