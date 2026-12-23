@@ -1,0 +1,17 @@
+# Cria o esquema e carrega o histórico do Git. Pode rodar de novo: não duplica.
+apiVersion: batch/v1
+kind: Job
+metadata: {name: carga-historico}
+spec:
+  backoffLimit: 5
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, runAsUser: 10001, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: carga
+          image: odin-carga
+          envFrom: [{configMapRef: {name: odin-postgres}}, {secretRef: {name: odin-postgres}}]
+          resources: {requests: {cpu: 100m, memory: 128Mi}, limits: {memory: 512Mi}}
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}

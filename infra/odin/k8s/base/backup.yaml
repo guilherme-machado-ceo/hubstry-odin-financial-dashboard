@@ -1,0 +1,40 @@
+# Cópia diária em volume próprio. Guarda as 14 mais recentes. Nas nuvens, falta copiar para fora do cluster.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: backup}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 5Gi}}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: backup}
+spec:
+  schedule: "30 23 * * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext: {runAsNonRoot: true, runAsUser: 70, runAsGroup: 70, fsGroup: 70, seccompProfile: {type: RuntimeDefault}}
+          containers:
+            - name: backup
+              image: postgres
+              envFrom: [{configMapRef: {name: odin-postgres}}, {secretRef: {name: odin-postgres}}]
+              command: [sh, -euc]
+              args:
+                - |
+                  nome="odin-$(date -u +%Y%m%dT%H%M%SZ).dump"
+                  pg_dump -Fc -n odin -f "/backup/.$nome"
+                  pg_restore -l "/backup/.$nome" >/dev/null
+                  mv "/backup/.$nome" "/backup/$nome"
+                  (cd /backup && sha256sum "$nome" > "$nome.sha256" && ls -1t odin-*.dump | tail -n +15 | while read -r f; do rm -f "$f" "$f.sha256"; done)
+                  cat "/backup/$nome.sha256"
+              resources: {requests: {cpu: 100m, memory: 64Mi}, limits: {memory: 256Mi}}
+              securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+              volumeMounts: [{name: backup, mountPath: /backup}]
+          volumes: [{name: backup, persistentVolumeClaim: {claimName: backup}}]
