@@ -50,6 +50,7 @@ def _gravar_valores(con: psycopg.Connection, valores, sid: int, quando: str) -> 
         for v in linhas.values():
             copia.write_row((*v, sid, quando))
     con.execute("""INSERT INTO observacao SELECT * FROM carga
+                   ORDER BY serie, referencia, emitido_em, valor, preliminar  -- ordem única: evita impasse entre arquivos
                    ON CONFLICT (serie,referencia,emitido_em,valor,preliminar)
                    DO UPDATE SET visto_em = greatest(observacao.visto_em, EXCLUDED.visto_em)""")
 
@@ -69,6 +70,9 @@ def gravar(con: psycopg.Connection, arquivo: str, conteudo: bytes, execucao: str
         raise ValueError(f"arquivo fora do catálogo: {arquivo}")
     payload = json.loads(conteudo)
     sha, dados, quando = ex.sha256(conteudo), ex.sha256_dados(payload), ex.coletado_em(payload)
+    # Uma gravação por arquivo de cada vez, até o fim da transação. Quem espera encontra o
+    # snapshot já gravado e o trata como repetido, em vez de falhar na restrição UNIQUE.
+    con.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 20261223))", (arquivo,))
     existente = con.execute("SELECT id FROM snapshot WHERE arquivo=%s AND sha256=%s", (arquivo, sha)).fetchone()
     if existente:
         return existente[0], False, False

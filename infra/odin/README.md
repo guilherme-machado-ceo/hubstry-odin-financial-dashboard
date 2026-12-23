@@ -20,7 +20,8 @@ Dá ao ODIN um banco PostgreSQL com o histórico das coletas e um registro de ca
 - **Fallback não entra:** as constantes fixas do painel, como as de `src/lib/loadClimate.ts`, ficam fora do catálogo. O índice de risco climático do AIFS também não é carregado, por ser heurístico.
 - **Ausência não vira zero.**
 - **Revisões são preservadas:** a visão `observacao_vigente` mostra o valor da coleta mais recente.
-- **Sem duplicar:** repetir a carga ou a coleta não cria linhas repetidas.
+- **Sem duplicar:** repetir a carga ou a coleta não cria linhas repetidas, inclusive com gravações simultâneas.
+- **Retrato comparável:** perda de pod e backup são conferidos por SHA-256 de todas as colunas de todas as tabelas e da estrutura do banco.
 
 ## Situação de cada execução
 

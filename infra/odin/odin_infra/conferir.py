@@ -1,7 +1,10 @@
 """Confere o banco contra o manifesto do histórico e imprime um retrato comparável.
 
+O retrato cobre todas as colunas de todas as tabelas, inclusive o conteúdo original dos
+arquivos, e também a estrutura: colunas, restrições, índices e visões. Tudo em SHA-256.
+
   python -m odin_infra.conferir <pasta do histórico>   compara cada versão com o banco
-  python -m odin_infra.conferir --retrato              contagens e hashes das tabelas, em JSON
+  python -m odin_infra.conferir --retrato              SHA-256 de todas as tabelas e da estrutura, em JSON
 """
 from __future__ import annotations
 
@@ -12,18 +15,23 @@ from pathlib import Path
 from . import banco, extracao as ex
 from .historico import conferir
 
-TABELAS = {
-    "snapshot": "arquivo||sha256||sha256_dados||coletado_em",
-    "snapshot_commit": "commit_sha||arquivo||commit_em",
-    "observacao": "serie||referencia||emitido_em||valor||unidade||natureza||preliminar||fonte_id||visto_em",
-    "noticia": "url_sha256||titulo", "execucao": "id::text||status", "execucao_item": "execucao_id::text||item||status",
-}
+RESUMO = "SELECT count(*), encode(sha256(convert_to(coalesce(string_agg(h, '' ORDER BY h), ''), 'UTF8')), 'hex') FROM ({}) x(h)"
+ESTRUTURA = """
+  SELECT concat_ws('|', 'coluna', table_name, column_name, ordinal_position, data_type, is_nullable, column_default, is_identity)
+    FROM information_schema.columns WHERE table_schema = 'odin'
+  UNION ALL SELECT concat_ws('|', 'restricao', conrelid::regclass, conname, pg_get_constraintdef(oid)) FROM pg_constraint WHERE connamespace = 'odin'::regnamespace
+  UNION ALL SELECT concat_ws('|', 'indice', indexdef) FROM pg_indexes WHERE schemaname = 'odin'
+  UNION ALL SELECT concat_ws('|', 'visao', viewname, definition) FROM pg_views WHERE schemaname = 'odin'"""
 
 
 def retrato(con) -> dict:
     con.execute("SET TIME ZONE 'UTC'")
-    return {t: dict(zip(("linhas", "hash"), con.execute(
-        f"SELECT count(*), md5(coalesce(string_agg(h, '' ORDER BY h), '')) FROM (SELECT md5({c}) h FROM {t}) x").fetchone())) for t, c in TABELAS.items()}
+    con.execute("SET extra_float_digits = 3")
+    tabelas = [t for (t,) in con.execute("SELECT tablename FROM pg_tables WHERE schemaname='odin' ORDER BY 1")]
+    # linha::text inclui todas as colunas, na ordem da tabela.
+    consultas = {t: f"SELECT encode(sha256(convert_to(t::text, 'UTF8')), 'hex') FROM odin.{t} t" for t in tabelas}
+    return {nome: dict(zip(("linhas", "sha256"), con.execute(RESUMO.format(sql)).fetchone()))
+            for nome, sql in {**consultas, "(estrutura)": ESTRUTURA}.items()}
 
 
 def versoes_no_banco(con) -> dict:

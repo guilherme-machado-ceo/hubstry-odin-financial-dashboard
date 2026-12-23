@@ -116,16 +116,6 @@ def ler(caminho: Path) -> bytes | None:
     return caminho.read_bytes() if caminho.exists() else None
 
 
-def reprovados(passo: Passo, pasta: Path, escritos: set[str], log: list[str]) -> Itens:
-    """Roda o validador do próprio coletor. O do diário cobre só as cotações, como no workflow atual."""
-    alvo = escritos & ({"quotes"} if "quotes" in passo.arquivos else set(passo.arquivos))
-    if not passo.validador or not alvo:
-        return {}
-    codigo, saida = rodar(passo.validador, pasta)
-    log.append(saida)
-    return {nome: ("bloqueado_validacao", ultima_linha(saida)) for nome in alvo} if codigo else {}
-
-
 def registrar(con: psycopg.Connection, arquivo: str, conteudo: bytes, execucao: str) -> tuple[str, str | None]:
     try:
         with con.transaction():
@@ -135,23 +125,40 @@ def registrar(con: psycopg.Connection, arquivo: str, conteudo: bytes, execucao: 
         return "falhou", f"gravação recusada: {type(e).__name__}: {e}"[:500]
 
 
-def executar_passo(con: psycopg.Connection, passo: Passo, pasta: Path, execucao: str, log: list[str]) -> Itens:
-    antes = {nome: ler(pasta / arquivo) for nome, arquivo in passo.arquivos.items()}
-    if passo.usa_anterior:
-        (pasta / "anterior.json").write_bytes(next(iter(antes.values())) or b"")
-    codigo, saida = rodar(passo.comando, pasta)
-    log.append(saida)
-    itens: Itens = dict(falhas_no_log(saida))
-    if codigo:
-        return itens | {nome: (classificar(saida), ultima_linha(saida)) for nome in passo.arquivos}
-    depois = {nome: ler(pasta / arquivo) for nome, arquivo in passo.arquivos.items()}
-    escritos = {nome for nome in depois if depois[nome] != antes[nome]}
-    itens |= reprovados(passo, pasta, escritos, log)
-    for nome in passo.arquivos.keys() - itens.keys() - escritos:
-        itens[nome] = ("falhou", "o coletor terminou sem gravar o arquivo")
-    for nome in escritos - itens.keys():
-        itens[nome] = registrar(con, passo.arquivos[nome], depois[nome], execucao)
-    return itens
+class Rodada(NamedTuple):
+    """Uma execução de coletor: a pasta de trabalho e o log acumulado."""
+    pasta: Path
+    log: list[str]
+
+    def rodar(self, comando: list[str]) -> tuple[int, str]:
+        codigo, saida = rodar(comando, self.pasta)
+        self.log.append(saida)
+        return codigo, saida
+
+    def conteudos(self, passo: Passo) -> dict[str, bytes | None]:
+        return {nome: ler(self.pasta / arquivo) for nome, arquivo in passo.arquivos.items()}
+
+    def reprovados(self, passo: Passo, escritos: set[str]) -> Itens:
+        """Roda o validador do próprio coletor. O do diário cobre só as cotações, como no workflow atual."""
+        alvo = escritos & ({"quotes"} if "quotes" in passo.arquivos else set(passo.arquivos))
+        if not passo.validador or not alvo:
+            return {}
+        codigo, saida = self.rodar(passo.validador)
+        return {nome: ("bloqueado_validacao", ultima_linha(saida)) for nome in alvo} if codigo else {}
+
+    def executar(self, passo: Passo) -> tuple[Itens, dict[str, bytes]]:
+        """Devolve o que não foi aproveitado, com o motivo, e os arquivos aprovados para gravar."""
+        antes = self.conteudos(passo)
+        if passo.usa_anterior:
+            (self.pasta / "anterior.json").write_bytes(next(iter(antes.values())) or b"")
+        codigo, saida = self.rodar(passo.comando)
+        itens: Itens = dict(falhas_no_log(saida))
+        if codigo:
+            return itens | dict.fromkeys(passo.arquivos, (classificar(saida), ultima_linha(saida))), {}
+        escritos = {nome: c for nome, c in self.conteudos(passo).items() if c != antes[nome]}
+        itens |= self.reprovados(passo, set(escritos))
+        sem_arquivo = dict.fromkeys(passo.arquivos.keys() - escritos.keys(), ("falhou", "o coletor terminou sem gravar o arquivo"))
+        return sem_arquivo | itens, {nome: c for nome, c in escritos.items() if nome not in itens}
 
 
 def resumir(itens: dict[str, tuple[str, str | None]]) -> str:
@@ -170,8 +177,13 @@ def executar(con: psycopg.Connection, nome: str, execucao: str, log: list[str]) 
         with tempfile.TemporaryDirectory(prefix="odin-", ignore_cleanup_errors=True) as pasta:
             semear(con, Path(pasta))
             con.commit()
+            rodada = Rodada(Path(pasta), log)
             for passo in COLETORES[nome]:
-                itens.update(executar_passo(con, passo, Path(pasta), execucao, log))
+                recusados, aprovados = rodada.executar(passo)
+                itens.update(recusados)
+                # Ordem fixa: duas execuções simultâneas pedem as travas na mesma sequência.
+                for item in sorted(aprovados):
+                    itens[item] = registrar(con, passo.arquivos[item], aprovados[item], execucao)
                 con.commit()
         return resumir(itens), itens
     except Exception as e:  # a execução precisa terminar registrada, qualquer que seja a causa

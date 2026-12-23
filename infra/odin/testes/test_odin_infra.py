@@ -3,6 +3,7 @@ import json
 import os
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 
@@ -99,6 +100,58 @@ class Banco(unittest.TestCase):
         self.assertEqual(g(cripto(1)), (False, False))
         self.assertEqual(g(cripto(1, "2026-12-21T10:00:00Z")), (True, False))
         self.assertEqual(g(cripto(2, "2026-12-22T10:00:00Z")), (True, True))
+
+    def simultaneas(self, *gravacoes):
+        """Executa cada gravação numa conexão própria, largando juntas; devolve resultados e erros."""
+        largada, saidas = threading.Barrier(len(gravacoes)), [None] * len(gravacoes)
+
+        def uma(i, itens):
+            with self.banco.conectar() as con:
+                con.commit()
+                largada.wait()
+                try:
+                    saidas[i] = [self.banco.gravar(con, a, c)[1] for a, c in itens]
+                    con.commit()
+                except self.pg.Error as e:
+                    con.rollback()
+                    saidas[i] = e
+        linhas = [threading.Thread(target=uma, args=(i, g)) for i, g in enumerate(gravacoes)]
+        [t.start() for t in linhas]
+        [t.join(30) for t in linhas]
+        return saidas
+
+    def test_gravacoes_simultaneas_do_mesmo_arquivo(self):
+        for rodada in range(15):
+            dados = [(self.ARQUIVO, cripto(rodada, f"2026-11-{rodada + 1:02d}T10:00:00Z"))]
+            saidas = self.simultaneas(*[dados] * 8)
+            self.assertEqual(sorted(map(str, saidas)), ["[False]"] * 7 + ["[True]"])
+        self.assertEqual(self.con.execute("SELECT count(*) FROM snapshot").fetchone()[0], 15)
+
+    def test_arquivos_diferentes_com_a_mesma_serie_nao_travam(self):
+        """quotes.json e open-markets.json alimentam cotacao.brent e cotacao.wti."""
+        mercados = json.loads((RAIZ / "src/data/generated/open-markets.json").read_bytes())
+        for dia in range(1, 16):
+            quando, data = f"2026-11-{dia:02d}T10:00:00Z", f"2026-10-{dia:02d}"
+            mercados["retrievedAt"] = quando
+            for nome in ("brent", "wti"):
+                mercados["oil"][nome]["latest"] = {"date": data, "value": 80}
+            cotacoes = {"updatedAt": quando, "data": {n: {"date": data, "value": 80} for n in ("wti", "brent")}}
+            saidas = self.simultaneas([("public/data/quotes.json", json.dumps(cotacoes).encode())],
+                                      [("src/data/generated/open-markets.json", json.dumps(mercados).encode())])
+            self.assertEqual(saidas, [[True], [True]])
+
+    def test_retrato_percebe_mudanca_em_qualquer_coluna(self):
+        from odin_infra.conferir import retrato
+        self.banco.gravar(self.con, self.ARQUIVO, cripto(1))
+        self.con.commit()
+        antes = retrato(self.con)
+        self.assertEqual(set(antes), {"fonte", "execucao", "execucao_item", "snapshot", "snapshot_commit", "observacao", "noticia", "(estrutura)"})
+        for sql in ("UPDATE fonte SET licenca='x' WHERE id='bcb'", "UPDATE observacao SET unidade='x'", "UPDATE snapshot SET sha256_dados=repeat('0',64)",
+                    "ALTER TABLE noticia ALTER titulo DROP NOT NULL", "DROP INDEX observacao_snapshot"):
+            self.con.execute(sql)
+            self.assertNotEqual(retrato(self.con), antes, sql)
+            self.con.rollback()
+        self.assertEqual(retrato(self.con), antes)
 
     def test_revisao_preserva_valores_e_vigente_segue_a_coleta_mais_recente(self):
         for dia, valor in (("20", 80.0), ("21", 81.0), ("22", 80.0)):  # volta ao primeiro valor
