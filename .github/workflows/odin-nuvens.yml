@@ -93,6 +93,8 @@ jobs:
       - name: Desligar o Google por um dia
         if: env.ACAO == 'pausar'
         run: |
+          # Sem um backup do Google feito agora e restaurado na AWS, o desligamento não acontece.
+          infra/odin/nuvens/operar.sh cruzar gke eks
           infra/odin/nuvens/operar.sh pausar
           infra/odin/nuvens/operar.sh evidencias eks
           python3 infra/odin/nuvens/relatorio.py publicar pausado "$SAIDA"
