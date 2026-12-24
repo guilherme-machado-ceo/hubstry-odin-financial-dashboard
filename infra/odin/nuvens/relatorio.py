@@ -203,20 +203,22 @@ def pontualidade_nuvem(pasta: Path, nuvem: str, periodo: Periodo) -> dict[str, P
     return {c: medir(_por_horario(execucoes, c, periodo), periodo.previstas(crons[c])) for c in PRODUCAO}
 
 
-def atraso_producao(cron: str, criado: datetime) -> list[float]:
-    """Minutos desde o último horário previsto antes do início; vazio se não houve nenhum em oito dias."""
+def horario_producao(cron: str, criado: datetime) -> datetime | None:
+    """O GitHub não informa o horário de origem: vale o último previsto antes do início, em até oito dias."""
     antes = previstos(cron, criado - timedelta(days=8), criado)
-    return [(criado - antes[-1]).total_seconds() / 60] if antes else []
+    return antes[-1] if antes else None
 
 
 def pontualidade_producao(periodo: Periodo) -> dict[str, Pontualidade]:
     saida = {}
     for coletor, cron in CRON_PRODUCAO.items():
-        runs = execucoes_producao(coletor, periodo.inicio)
-        fins = [r["conclusion"] for r in runs if r["conclusion"]]
+        pares = [(horario_producao(cron, quando(r["created_at"])), r) for r in execucoes_producao(coletor, periodo.inicio)]
+        # Uma execução atrasada de um horário anterior ao teste não conta como feita dentro dele.
+        dentro = [(h, r) for h, r in pares if h and periodo.vale(h)]
+        fins = [r["conclusion"] for _, r in dentro if r["conclusion"]]
         boas = fins.count("success")
-        atrasos = [m for r in runs for m in atraso_producao(cron, quando(r["created_at"]))]
-        saida[coletor] = Pontualidade(periodo.previstas(cron), len(runs), boas, 0, len(fins) - boas, atrasos)
+        atrasos = [(quando(r["created_at"]) - h).total_seconds() / 60 for h, r in dentro]
+        saida[coletor] = Pontualidade(periodo.previstas(cron), len(dentro), boas, 0, len(fins) - boas, atrasos)
     return saida
 
 
@@ -265,8 +267,25 @@ def tabela_pontualidade(pasta: Path, estado: Estado, agora: datetime) -> list[st
     fontes = {nome: pontualidade_nuvem(pasta, n, periodos[n]) for n, nome in NUVENS.items()}
     fontes["GitHub (produção)"] = pontualidade_producao(periodos["producao"])
     achados = [(c, onde, dados[c]) for c in PRODUCAO for onde, dados in fontes.items() if c in dados]
-    return ["| Coletor | Onde | Previstas | Feitas | Boas | Parciais | Falhas | Atraso mediano / maior |", "|---|---|---:|---:|---:|---:|---:|---:|",
-            *(f"| {c} | {onde} | {p.previstas} | {p.feitas} | {p.boas} | {p.parciais} | {p.falhas} | {_minutos(p.atrasos)} |" for c, onde, p in achados)]
+    return ["| Coletor | Onde | Previstas | Iniciadas | Boas | Parciais | Falhas | Em andamento | Sem início | Atraso mediano / maior |", "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+            *(f"| {c} | {onde} | {p.previstas} | {p.feitas} | {p.boas} | {p.parciais} | {p.falhas} | {p.feitas - p.boas - p.parciais - p.falhas} | {max(p.previstas - p.feitas, 0)} | {_minutos(p.atrasos)} |" for c, onde, p in achados), "",
+            "Boas, parciais e falhas são o resultado final de cada horário, depois das repetições. Sem início é horário que já passou e ainda não começou: atraso, não falha."]
+
+
+def _linha_tentativas(onde: str, grupo: list[dict]) -> str:
+    passos = " → ".join(f"{quando(e['inicio']):%H:%M:%S} {e['status']}" for e in grupo)
+    fim = "recuperada" if grupo[-1]["status"] in ("sucesso", "inalterado") else "não recuperada"
+    return f"| {onde} | {grupo[0]['coletor']} | {quando(grupo[0]['agendado_para']):%d/%m %H:%M} | {len(grupo)} | {passos} | {fim} |"
+
+
+def tabela_tentativas(pasta: Path, estado: Estado, agora: datetime) -> list[str]:
+    """Horários em que alguma tentativa não foi boa, com a sequência completa."""
+    periodos = _periodos(estado, agora)
+    grupos = [(nome, g) for n, nome in NUVENS.items() for c in PRODUCAO for g in _por_horario(_json(pasta, n, "execucoes") or [], c, periodos[n]).values()]
+    linhas = [_linha_tentativas(nome, g) for nome, g in grupos if any(e["status"].startswith("falha") for e in g)]
+    if not linhas:
+        return ["Nenhuma coleta agendada precisou de nova tentativa."]
+    return ["| Onde | Coletor | Horário (UTC) | Tentativas | Sequência | Resultado |", "|---|---|---|---:|---|---|", *linhas]
 
 
 def tabela_falhas(pasta: Path) -> list[str]:
@@ -324,8 +343,11 @@ def _trecho(pasta: Path, nome: str, senao: str) -> list[str]:
 
 
 def _iguais(pasta: Path) -> list[str]:
-    return ["### Mesmas imagens nas duas nuvens", *_trecho(pasta, "digests.txt", "Os códigos das imagens estão no comentário de implantação."),
-            "### Cópias cruzadas", *_trecho(pasta, "copias-cruzadas.txt", "**Não concluídas nesta execução.**")]
+    return ["### Mesmas imagens nas duas nuvens", *_trecho(pasta, "digests.txt", "Os códigos das imagens estão no comentário de implantação.")]
+
+
+def _copias(pasta: Path) -> list[str]:
+    return ["### Cópias cruzadas", *_trecho(pasta, "copias-cruzadas.txt", "**Não concluídas nesta execução.**")]
 
 
 def _historicos(pasta: Path) -> list[str]:
@@ -338,15 +360,16 @@ def _limpeza(pasta: Path) -> list[str]:
 
 TITULOS = {"implantado": "Implantação concluída", "diario": "Relatório do dia", "pausado": "Google desligado para o teste de continuidade",
            "religado": "Google religado", "encerrado": "Relatório final", "conferido": "Conferência após o encerramento"}
-SECOES = {"implantado": ("iguais", "historicos", "coletas", "custo"), "diario": ("coletas", "continuidade", "custo", "fatura"),
-          "pausado": ("continuidade", "custo"), "religado": ("coletas", "continuidade", "custo"),
-          "encerrado": ("iguais", "coletas", "continuidade", "limpeza", "custo", "fatura"), "conferido": ("limpeza", "custo", "fatura")}
+SECOES = {"implantado": ("iguais", "copias", "historicos", "coletas", "custo"), "diario": ("coletas", "continuidade", "custo", "fatura"),
+          "pausado": ("copias", "continuidade", "custo"), "religado": ("coletas", "continuidade", "custo"),
+          "encerrado": ("iguais", "copias", "coletas", "continuidade", "limpeza", "custo", "fatura"), "conferido": ("limpeza", "custo", "fatura")}
 
 
 def montar(tipo: str, pasta: Path, estado: Estado, agora: datetime) -> str:
     escrever = {
-        "iguais": lambda: _iguais(pasta), "historicos": lambda: _historicos(pasta), "limpeza": lambda: _limpeza(pasta),
-        "coletas": lambda: ["### Coletas", *tabela_pontualidade(pasta, estado, agora), "", "### Falhas de fonte", *tabela_falhas(pasta), "", "### Dados", *tabela_arquivos(pasta)],
+        "iguais": lambda: _iguais(pasta), "copias": lambda: _copias(pasta), "historicos": lambda: _historicos(pasta), "limpeza": lambda: _limpeza(pasta),
+        "coletas": lambda: ["### Coletas", *tabela_pontualidade(pasta, estado, agora), "", "### Tentativas com falha", *tabela_tentativas(pasta, estado, agora), "",
+                            "### Falhas de fonte, por tentativa", *tabela_falhas(pasta), "", "### Dados", *tabela_arquivos(pasta)],
         "continuidade": lambda: ["", "### Continuidade", *continuidade(pasta, estado)],
         "custo": lambda: ["", "### Custo", *tabela_custo(estado, agora)], "fatura": lambda: ["", *fatura_aws(estado.inicio, agora)]}
     partes = [f"## {TITULOS[tipo]}: {agora:%d/%m/%Y %H:%M} UTC", os.environ.get("ODIN_AVISO", ""), ""]

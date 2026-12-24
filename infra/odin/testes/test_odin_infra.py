@@ -280,6 +280,8 @@ class Nuvens(unittest.TestCase):
             for n, hora in (("gke", 2), ("eks", 4)):
                 (Path(t) / n).mkdir()
                 feitas = [{"coletor": "diario", "ambiente": n, "inicio": f"2026-12-{d}T0{hora}:18:00+00:00", "status": "falha_parcial", "agendado_para": f"2026-12-{d}T0{hora}:17:00+00:00"} for d in (25, 26, 28)]
+                feitas.append({**feitas[0], "inicio": f"2026-12-25T0{hora}:19:30+00:00", "status": "sucesso"})
+                feitas.sort(key=lambda e: e["inicio"])
                 dados = {"execucoes": feitas, "horarios": {"items": [{"metadata": {"name": c}, "spec": {"schedule": f"17 {hora} * * *"}} for c in relatorio.PRODUCAO]},
                          "falhas": [{"coletor": "diario", "inicio": "x", "item": "news", "status": "falhou", "detalhe": "HTTP 429 | <x> @alguem"}],
                          "arquivos": [{"arquivo": "a.json", "sha256_dados": "1", "coletado_em": "2026-12-28T02:18:00", "versoes": 3}]}
@@ -287,10 +289,23 @@ class Nuvens(unittest.TestCase):
                     (Path(t) / n / f"{nome}.json").write_text(json.dumps(valor))
             with mock.patch.object(relatorio, "execucoes_producao", return_value=[]), mock.patch.object(relatorio, "fatura_aws", return_value=["fatura"]):
                 texto = relatorio.montar("encerrado", Path(t), estado, self.INICIO + timedelta(hours=157))
-        self.assertIn("| diario | Google | 5 | 2 | 0 | 2 | 0 | 1 min / 1 min |", texto)
-        self.assertIn("| diario | AWS | 6 | 3 | 0 | 3 | 0 | 1 min / 1 min |", texto)
+        self.assertIn("| diario | Google | 5 | 2 | 1 | 1 | 0 | 0 | 3 | 1 min / 1 min |", texto)
+        self.assertIn("| diario | AWS | 6 | 3 | 1 | 2 | 0 | 0 | 3 | 1 min / 1 min |", texto)
         self.assertIn("HTTP 429 / &lt;x> (at)alguem | 1 | 1 |", texto)
+        self.assertIn("| Google | diario | 25/12 02:17 | 2 | 02:18:00 falha_parcial → 02:19:30 sucesso | recuperada |", texto)
+        self.assertIn("| AWS | diario | 26/12 04:17 | 1 | 04:18:00 falha_parcial | não recuperada |", texto)
         self.assertIn("Limpeza não confirmada", texto)
+
+    def test_producao_separa_horario_anterior_atraso_e_falha(self):
+        runs = {"previsao": [("2026-12-24T00:30:20Z", "success")], "diario": [("2026-12-24T13:40:00Z", None)], "oceano": [("2026-12-24T16:00:00Z", "failure")]}
+        def lista(coletor, _):
+            return [{"created_at": t, "conclusion": c} for t, c in runs.get(coletor, [])]
+        periodo = relatorio.Periodo(datetime(2026, 12, 23, 22, 6, tzinfo=timezone.utc), datetime(2026, 12, 24, 17, tzinfo=timezone.utc))
+        with mock.patch.object(relatorio, "execucoes_producao", lista):
+            p = relatorio.pontualidade_producao(periodo)
+        self.assertEqual(p["previsao"][:5], (1, 0, 0, 0, 0))  # a execução das 00:30 era do horário de 20:23, antes do teste
+        self.assertEqual(p["diario"][:5], (1, 1, 0, 0, 0))
+        self.assertEqual(p["oceano"][:5], (1, 1, 0, 0, 1))
 
 
 if __name__ == "__main__":
