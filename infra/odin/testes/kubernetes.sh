@@ -40,7 +40,8 @@ coletas_gravadas() {
   cenario d2 diario "$CENARIOS" "" 60; terminar d2
   exigir "diario, dado igual" "Complete | 1 | inalterado 0 | $(todos inalterado)" "$(estado "$CENARIOS" d2)"
   # Prova da própria conferência: o Job falha antes de registrar e o sucesso anterior do mesmo coletor não pode valer.
-  cenario x1 diario banco_que_nao_existe; terminar x1
+  # O banco "postgres" existe, mas não tem as tabelas do ODIN.
+  cenario x1 diario postgres; terminar x1
   exigir "falha antes do registro não herda resultado anterior" "Failed | sem registro" "$(estado "$CENARIOS" x1)"
 
   if grep -q modis.ornl.gov infra/odin/testes/gravacao/manifesto.json; then
