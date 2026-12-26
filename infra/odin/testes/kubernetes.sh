@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# Prova no Kubernetes temporário (kind): carga do histórico, coletas reais, perda do pod e restauração.
-# Fonte externa fora do ar não reprova o teste, desde que a falha fique registrada no banco.
+# Prova no Kubernetes temporário (kind): carga do histórico, coletas, perda do pod e restauração.
+#   MODO=gravado (padrão, em cada PR)  respostas reais gravadas, sem internet: resultado e tempo previsíveis
+#   MODO=real    (semanal ou manual)   fontes reais; fonte fora do ar não reprova, mas fica registrada no banco
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
-SAIDA=${SAIDA:-/tmp/evidencias}; mkdir -p "$SAIDA"
+SAIDA=${SAIDA:-/tmp/evidencias}; mkdir -p "$SAIDA"; MODO=${MODO:-gravado}
 . infra/odin/testes/comum.sh
+. infra/odin/testes/cenarios.sh
 
 echo "== 1. Implantação"
 kubectl apply -f infra/odin/k8s/base/namespace.yaml
@@ -16,12 +18,47 @@ echo "== 2. Histórico do Git"
 carregar_historico "$SAIDA"
 coletor_sem_privilegios | tee "$SAIDA/privilegios.txt"
 
-echo "== 3. Coletas reais"
-for c in diario mercados agro previsao oceano chuva agro-2; do
-  coletar_agora "teste-$c" "${c%-2}"
-done
+coletas_reais() {
+  local c
+  for c in diario mercados agro previsao oceano chuva agro-2; do coletar_agora "teste-$c" "${c%-2}"; done
+}
+
+coletas_gravadas() {
+  local antes sem_fonte n
+  preparar_gravacoes
+  # Os seis coletores, no banco com histórico: dois com respostas gravadas, quatro sem internet.
+  for n in diario agro mercados previsao oceano chuva; do cenario "teste-$n" "$n" odin; done
+  terminar teste-diario teste-agro teste-mercados teste-previsao teste-oceano teste-chuva
+  for n in mercados previsao oceano chuva; do exigir "$n sem internet" "falha 1" "$(estado odin "$n" | cut -d'|' -f1 | xargs)"; done
+
+  # Daqui em diante, banco vazio: cada cenário tem um único resultado certo.
+  cenario d1 diario "$CENARIOS"; cenario a1 agro "$CENARIOS"; terminar d1 a1
+  exigir "diario, sucesso" "sucesso 0 | $(todos atualizado)" "$(estado "$CENARIOS" diario)"
+  exigir "agro, sucesso" "sucesso 0 | agro=atualizado" "$(estado "$CENARIOS" agro)"
+
+  cenario d2 diario "$CENARIOS" "" 60; cenario a2 agro "$CENARIOS" "" 60; terminar d2 a2
+  exigir "diario, dado igual" "inalterado 0 | $(todos inalterado)" "$(estado "$CENARIOS" diario)"
+  exigir "agro, dado igual" "inalterado 0 | agro=inalterado" "$(estado "$CENARIOS" agro)"
+
+  cenario d3 diario "$CENARIOS" stablecoins.llama.fi 120; terminar d3
+  exigir "diario, uma fonte fora do ar" "falha_parcial 2 | $(todos inalterado | sed 's/stablecoins=inalterado/stablecoins=fonte_indisponivel/')" "$(estado "$CENARIOS" diario)"
+
+  antes=$(dados); sem_fonte=$(BANCO=$CENARIOS SQL -tAc "SELECT count(*) FROM odin.execucao WHERE coletor='agro'")
+  cenario d4 diario "$CENARIOS" "*" 180; cenario a4 agro "$CENARIOS" "*" 180 1; terminar d4 a4
+  exigir "diario, tudo fora do ar" "falha 1" "$(estado "$CENARIOS" diario | cut -d'|' -f1 | xargs)"
+  exigir "agro, tudo fora do ar" "falha 1 | agro=fonte_indisponivel" "$(estado "$CENARIOS" agro)"
+  exigir "agro, nova tentativa do Kubernetes" 2 "$(($(BANCO=$CENARIOS SQL -tAc "SELECT count(*) FROM odin.execucao WHERE coletor='agro'") - sem_fonte))"
+  # Hoje a falha do satélite bloqueia também a safra do IBGE. Separar as duas é decisão de outro PR.
+  cenario a5 agro "$CENARIOS" modis.ornl.gov 240; terminar a5
+  exigir "agro, só o satélite fora do ar" "falha 1 | agro=fonte_indisponivel" "$(estado "$CENARIOS" agro)"
+  exigir "falha não altera os dados" "$antes" "$(dados)"
+}
+
+echo "== 3. Coletas ($MODO)"
+if [ "$MODO" = real ]; then coletas_reais; else coletas_gravadas | tee "$SAIDA/cenarios.txt"; fi
 SQL -c "SELECT coletor, status, codigo_saida, round(extract(epoch FROM fim-inicio)) AS segundos FROM odin.execucao ORDER BY inicio" | tee "$SAIDA/execucoes.txt"
 SQL -c "SELECT e.coletor, i.item, i.status, left(i.detalhe, 90) AS detalhe FROM odin.execucao_item i JOIN odin.execucao e ON e.id=i.execucao_id WHERE i.status NOT IN ('atualizado','inalterado') ORDER BY 1,2" | tee "$SAIDA/falhas.txt"
+SQL -tAc "SELECT coalesce(json_agg(x), '[]') FROM (SELECT coletor, inicio, status, round(extract(epoch FROM fim-inicio)) AS segundos, log, (SELECT coalesce(json_agg(json_build_object('item', item, 'status', i.status, 'detalhe', detalhe) ORDER BY item), '[]') FROM odin.execucao_item i WHERE i.execucao_id=e.id AND i.status NOT IN ('atualizado','inalterado')) AS itens FROM odin.execucao e) x" > "$SAIDA/execucoes.json"
 seis_coletores_registrados
 test "$(SQL -tAc "SELECT count(*) FROM odin.execucao WHERE status='em_andamento'")" = 0
 

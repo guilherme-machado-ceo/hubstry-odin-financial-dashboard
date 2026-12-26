@@ -26,9 +26,15 @@ def _url(pedido) -> str:
     return pedido if isinstance(pedido, str) else pedido.full_url
 
 
+def _recusar_se_fora(url: str) -> None:
+    if any(t == "*" or t in url for t in filter(None, os.environ.get("ODIN_REDE_FORA", "").split(","))):
+        raise urllib.error.HTTPError(url, 503, "Service Unavailable", None, None)
+
+
 def _gravar(real):
     def abrir(pedido, *a, **k):
         url = _url(pedido)
+        _recusar_se_fora(url)
         with real(pedido, *a, **k) as r:
             corpo, tipo = r.read(), r.headers.get("content-type")
         arquivo = _sha(url.encode())[:16] + ".txt"
@@ -42,8 +48,7 @@ def _gravar(real):
 
 def _reproduzir(pedido, *_a, **_k):
     url = _url(pedido)
-    if any(t == "*" or t in url for t in filter(None, os.environ.get("ODIN_REDE_FORA", "").split(","))):
-        raise urllib.error.HTTPError(url, 503, "Service Unavailable", None, None)
+    _recusar_se_fora(url)
     r = next((x for x in json.loads((PASTA / "manifesto.json").read_text(encoding="utf-8"))["respostas"] if x["url"] == url), None)
     if r is None:
         raise urllib.error.URLError(f"sem resposta gravada para {url}")

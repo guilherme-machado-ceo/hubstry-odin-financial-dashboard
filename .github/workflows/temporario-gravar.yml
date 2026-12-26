@@ -9,8 +9,5 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with: {node-version: 24}
-      - name: Estado da fonte de satélite
-        run: |
-          for p in MOD13Q1 VNP13A1; do for i in 1 2 3; do curl -s -o /dev/null -m 90 -w "$p dates %{http_code} %{time_total}s\n" "https://modis.ornl.gov/rst/api/v1/$p/dates?latitude=-12.55&longitude=-55.72" || true; done; done
-      - run: infra/odin/testes/gravar.sh || infra/odin/testes/gravar.sh
+      - run: infra/odin/testes/gravar.sh
       - run: tar cz -C infra/odin/testes gravacao | base64 -w 4000 | sed 's/^/GRAV /'
