@@ -23,8 +23,9 @@ type LlamaProtocol = { id?: unknown; slug?: unknown; name?: unknown; category?: 
 
 function readTvl(raw: unknown, name: string): number | null {
   if (raw === null || raw === undefined) return null;
-  if (typeof raw !== "number" || !Number.isFinite(raw) || raw < 0) throw new Error(`TVL inválido em ${name}`);
-  return raw;
+  const value = Number.isFinite(raw) ? (raw as number) : -1; // texto, NaN e infinito são recusados
+  if (value < 0) throw new Error(`TVL inválido em ${name}`);
+  return value;
 }
 
 /** Monta as linhas a partir da resposta da API. Zero é valor; ausência nunca vira zero. */
