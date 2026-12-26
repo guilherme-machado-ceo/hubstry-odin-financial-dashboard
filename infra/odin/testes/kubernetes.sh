@@ -28,11 +28,14 @@ coletas_gravadas() {
   local antes n
   preparar_gravacoes
   # Os seis coletores, no banco com histórico: dois com respostas gravadas, quatro sem internet.
-  for n in diario agro mercados previsao oceano chuva; do cenario "teste-$n" "$n" odin; done
+  for n in diario mercados previsao oceano chuva; do cenario "teste-$n" "$n" odin; done
+  cenario teste-agro agro odin modis.ornl.gov
   terminar teste-diario teste-agro teste-mercados teste-previsao teste-oceano teste-chuva
   for n in mercados:open-markets previsao:aifs-forecast oceano:enso-oisst chuva:rainfall-rj; do
     exigir "${n%:*} sem internet" "Failed | 1 | falha 1 | ${n#*:}=fonte_indisponivel" "$(estado odin "teste-${n%:*}" | sed -E "s/ \| [^|]*\b(${n#*:}=[a-z_]+)[^|]*$/ | \1/")"
   done
+  exigir "agro com histórico, só o satélite fora do ar" "Failed | 1 | falha_parcial 2 | agro=atualizado, agro.ndvi=fonte_indisponivel" "$(estado odin teste-agro)"
+  exigir "vegetação preservada com a data da consulta original" "t" "$(ndvi_preservado)"
 
   # Daqui em diante, banco vazio: cada cenário tem um único resultado certo.
   cenario d1 diario "$CENARIOS"; terminar d1
@@ -61,10 +64,10 @@ coletas_gravadas() {
   exigir "diario, tudo fora do ar" "Failed | 1 | falha 1" "$(estado "$CENARIOS" d4 | cut -d'|' -f1-3 | xargs)"
   exigir "diario, nenhuma fonte aproveitada" 0 "$(estado "$CENARIOS" d4 | grep -cE '=(atualizado|inalterado)' || true)"
   exigir "agro, tudo fora do ar, com nova tentativa do Kubernetes" "Failed | 2 | falha 1 | agro=fonte_indisponivel" "$(estado "$CENARIOS" a4)"
-  # Hoje a falha do satélite bloqueia também a safra do IBGE. Separar as duas é decisão de outro PR.
-  cenario a5 agro "$CENARIOS" modis.ornl.gov 240; terminar a5
-  exigir "agro, só o satélite fora do ar" "Failed | 1 | falha 1 | agro=fonte_indisponivel" "$(estado "$CENARIOS" a5)"
   exigir "falha não altera os dados" "$antes" "$(dados)"
+  # As fontes do agro são independentes: sem satélite, a safra do IBGE é publicada.
+  cenario a5 agro "$CENARIOS" modis.ornl.gov 240; terminar a5
+  exigir "agro, só o satélite fora do ar" "Failed | 1 | falha_parcial 2 | agro=atualizado, agro.ndvi=fonte_indisponivel" "$(estado "$CENARIOS" a5)"
 }
 
 echo "== 3. Coletas ($MODO)"
