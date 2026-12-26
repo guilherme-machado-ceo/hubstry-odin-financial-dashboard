@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { fetchSnapshot, fetchJson, type SnapshotResult } from "@/lib/api";
 import { FALLBACK_CRYPTO, FALLBACK_STABLECOINS, FALLBACK_RWA } from "@/data/blockchainData";
 import type { CryptoAsset, StablecoinData, RwaData, MempoolFees } from "@/data/blockchainData";
+import { onlyCarbonProtocols } from "@/lib/tokenizedCarbon";
 import { validCrypto, validStables, validRwa } from "@/lib/snapshotValidators";
 
 export function useBlockchainData() {
@@ -20,7 +21,7 @@ export function useBlockchainData() {
     fetchSnapshot<StablecoinData>("stablecoins.json", FALLBACK_STABLECOINS, validStables, 48 * 3600000)
       .then((res) => { setStables(res.data); record("stablecoins", res); });
     fetchSnapshot<RwaData>("rwa-protocols.json", FALLBACK_RWA, validRwa, 48 * 3600000)
-      .then((res) => { setRwaData(res.data); record("RWA", res); });
+      .then((res) => { setRwaData({ ...res.data, tokenizedCarbon: onlyCarbonProtocols(res.data.tokenizedCarbon) }); record("RWA", res); });
     // Live on-chain (mempool.space — CORS livre, sem chave)
     fetchJson<MempoolFees>("https://mempool.space/api/v1/fees/recommended")
       .then((f) => { if (f && Number.isFinite(f.fastestFee)) setFees(f); })

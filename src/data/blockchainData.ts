@@ -5,6 +5,8 @@
 // badge "est." quando o JSON não está disponível.
 // ============================================================
 
+import type { TokenizedCarbonProtocol } from "@/lib/tokenizedCarbon";
+
 export interface CryptoAsset {
   id: string;
   name: string;
@@ -28,12 +30,6 @@ export interface RwaProtocol {
   tvlUsd: number;
   chains: string[];
   category: string;
-}
-
-export interface TokenizedCarbonProtocol {
-  name: string;
-  tvlUsd: number | null;
-  category: string | null;
 }
 
 export interface RwaData {

@@ -11,6 +11,7 @@ import ExportButton from "./ExportButton";
 import { Share2, Radio, Bitcoin, Coins, Layers, Leaf } from "lucide-react";
 import { useBlockchainData } from "@/lib/useBlockchainData";
 import BlockchainProvenance from "./BlockchainProvenance";
+import TokenizedCarbon from "./TokenizedCarbon";
 
 interface Props { onSourceClick: (id: string) => void; onEmbedClick: (id: string) => void; }
 
@@ -135,14 +136,7 @@ export default function BlockchainSection({ onSourceClick, onEmbedClick }: Props
                 <Leaf size={12} className="text-[#00FF88]" />
                 <div className="text-[10px] font-mono font-bold text-[#00FF88] uppercase tracking-widest">{t("blockchain.tokenTitle")}</div>
               </div>
-              <div className="flex flex-wrap gap-4 mb-2">
-                {rwaData.tokenizedCarbon.filter((p) => p.tvlUsd).map((p, i) => (
-                  <div key={i}>
-                    <div className="text-[9px] font-mono text-[#555]">{p.name}</div>
-                    <div className="text-sm font-mono font-bold text-[#00FF88]">{p.tvlUsd ? fmtB(p.tvlUsd) : "—"}</div>
-                  </div>
-                ))}
-              </div>
+              <TokenizedCarbon rows={rwaData.tokenizedCarbon} origin={origins.RWA} format={fmtB} />
               <p className="text-[10px] font-mono text-[#999] leading-relaxed">{t("blockchain.tokenText")}</p>
             </div>
           </div>

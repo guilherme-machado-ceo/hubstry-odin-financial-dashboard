@@ -7,6 +7,7 @@
 import { writeFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 import { fetchQuotes } from "./fetch-quotes.mjs";
+import { selectTokenizedCarbon } from "../src/lib/tokenizedCarbon.ts";
 
 const OUT_DIR = path.resolve(process.cwd(), "public/data");
 const UA = {
@@ -112,9 +113,7 @@ async function rwaProtocols() {
     .sort((a, b) => b.tvl - a.tvl)
     .slice(0, 8)
     .map((p) => ({ name: p.name, tvlUsd: p.tvl, chains: p.chains || [], category: p.category }));
-  const tokenizedCarbon = json
-    .filter((p) => /klima|toucan|moss/i.test(p.name || ""))
-    .map((p) => ({ name: p.name, tvlUsd: p.tvl ?? null, category: p.category ?? null }));
+  const tokenizedCarbon = selectTokenizedCarbon(json);
   await writeSnapshot(
     "rwa-protocols.json",
     "DefiLlama Protocols API",
