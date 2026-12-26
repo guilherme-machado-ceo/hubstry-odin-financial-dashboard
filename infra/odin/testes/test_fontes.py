@@ -1,5 +1,6 @@
 """Gravações íntegras e relatório que aponta a fonte responsável. Sem rede e sem banco."""
 import json
+import re
 import shutil
 import sys
 import tempfile
@@ -12,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from odin_infra.coletar import COLETORES  # noqa: E402
 
 GRAVACAO = Path(__file__).resolve().parent / "gravacao"
+TEMAS = ("BRICS / Panda Bond / LC finance", "Gold reserves / central banks", "Oil / Brent / petroyuan", "Brazil-China yuan trade")
 
 
 def execucao(coletor, status, itens=(), log=""):
@@ -60,12 +62,48 @@ class Relatorio(unittest.TestCase):
         self.assertIn("| agro | modis.ornl.gov | agro |", texto)
         self.assertNotIn("ibge", texto)
 
-    def test_fonte_pelo_nome_do_item(self):
-        e = execucao("diario", "falha_parcial", [("quotes.ptax", "SGS 10813 #2: HTTP 503"), ("stablecoins", "HTTP 503")])
-        self.assertEqual(fontes.fontes_da_falha(e), ["bcb.gov.br", "stablecoins.llama.fi"])
+    def fontes_por_item(self, itens, log=""):
+        e = execucao("diario", "falha_parcial", itens, log)
+        return {i["item"]: fontes.fonte_do_item(e, i) for i in e["itens"]}
+
+    def test_cada_tema_de_noticias_aponta_o_google_news(self):
+        for tema in TEMAS:
+            with self.subTest(tema=tema):
+                texto, falhou = fontes.relatar([execucao("diario", "falha_parcial", [(tema, "HTTP 429")])])
+                self.assertTrue(falhou)
+                self.assertIn(f"| diario | news.google.com | {tema} | fonte_indisponivel | HTTP 429 |", texto)
+
+    def test_temas_sao_os_do_coletor(self):
+        """Tema novo ou renomeado em fetch-news.mjs precisa entrar em NOMES."""
+        coletor = (Path(__file__).resolve().parents[3] / "scripts/fetch-news.mjs").read_text(encoding="utf-8")
+        feeds = dict(re.findall(r'\["([^"]+)", "https://([^/"]+)/', coletor))
+        self.assertEqual(feeds, dict.fromkeys(TEMAS, "news.google.com"))
+        self.assertEqual({t: fontes.NOMES.get(t) for t in feeds}, feeds)
+
+    def test_falhas_simultaneas_ficam_cada_uma_com_a_sua_fonte(self):
+        itens = [("quotes.ptax", "SGS 10813 #2: HTTP 503"), ("stablecoins", "HTTP 503"), (TEMAS[2], "HTTP 429"), ("quotes.brent", "fetch failed")]
+        log = "SKIP stablecoins: HTTP 503\nFAIL quotes ptax GET https://olinda.bcb.gov.br/x HTTP 503\nSKIP Oil / Brent / petroyuan: HTTP 429"
+        self.assertEqual(self.fontes_por_item(itens, log), {
+            "quotes.ptax": "bcb.gov.br", "stablecoins": "stablecoins.llama.fi", TEMAS[2]: "news.google.com", "quotes.brent": "fred.stlouisfed.org"})
+
+    def test_coletores_diferentes_nao_misturam_fontes(self):
+        """O caso da issue #102."""
+        agro = execucao("agro", "falha", [("agro", "BLOQUEADO")], "falhou: GET falhou: https://modis.ornl.gov/rst — timed out")
+        texto, _ = fontes.relatar([agro, execucao("diario", "falha_parcial", [(TEMAS[2], "HTTP 429")])])
+        self.assertIn("| agro | modis.ornl.gov | agro |", texto)
+        self.assertIn(f"| diario | news.google.com | {TEMAS[2]} |", texto)
+
+    def test_item_desconhecido_nao_herda_a_fonte_do_vizinho(self):
+        log = "SKIP stablecoins: GET https://stablecoins.llama.fi/x HTTP 503\nSKIP item-novo: HTTP 503"
+        self.assertEqual(self.fontes_por_item([("stablecoins", "HTTP 503"), ("item-novo", "HTTP 503")], log),
+                         {"stablecoins": "stablecoins.llama.fi", "item-novo": fontes.DESCONHECIDA})
+
+    def test_endereco_no_detalhe_vale_para_o_proprio_item(self):
+        self.assertEqual(self.fontes_por_item([("a", "GET https://a.exemplo/x HTTP 500"), ("b", "HTTPSConnectionPool(host='b.exemplo', port=443)"), ("c", None)]),
+                         {"a": "a.exemplo", "b": "b.exemplo", "c": fontes.DESCONHECIDA})
 
     def test_sem_pista_diz_que_nao_sabe(self):
-        self.assertEqual(fontes.fontes_da_falha(execucao("chuva", "falha", [("x", "y")])), ["não identificada no log"])
+        self.assertEqual(self.fontes_por_item([("x", "y")], "coleta iniciada em https://exemplo.org"), {"x": fontes.DESCONHECIDA})
 
     def test_tentativa_recuperada_nao_alerta(self):
         antes = execucao("diario", "falha_parcial", [("stablecoins", "HTTP 503")])
