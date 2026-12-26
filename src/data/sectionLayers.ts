@@ -16,6 +16,7 @@ import { openMarkets, latestFullYear, formatMonth, formatDay, type Verification,
 import { PANDA_BOND_EVENTS } from "./pandaBondsData";
 import { inRegion, type Region } from "./regions";
 import { isUnverified } from "./dataAudit";
+import { PTAX_RESERVE, type Quotes } from "../lib/quotes";
 
 export type LayerMode = "curated" | "live" | "mixed";
 
@@ -62,7 +63,7 @@ const ref = (id: string): LayerSource => {
   if (!r) throw new Error(`sourceRef inexistente: ${id}`);
   return { id: r.id, name: r.name, url: r.url, asOf: r.lastUpdated };
 };
-const live = (id: string, name: string, url: string): LayerSource => ({ id, name, url, asOf: "live" });
+const dated = (id: string, name: string, url: string, asOf: string): LayerSource => ({ id, name, url, asOf });
 
 const nf = (locale: "pt" | "en", v: number, digits = 1) =>
   v.toLocaleString(locale === "pt" ? "pt-BR" : "en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
@@ -205,8 +206,8 @@ export const SECTION_LAYERS: SectionLayerSpec[] = [
     id: "hero",
     titlePt: "Visão geral · KPIs e PTAX",
     titleEn: "Overview · KPIs and PTAX",
-    mode: "mixed",
-    sources: [ref("bis-debt"), ref("cips"), ref("ndb"), ref("bcb-sgs-13762"), live("bcb-sgs-10813", "BCB SGS 10813 — PTAX", "https://api.bcb.gov.br/dados/serie/bcdata.sgs.10813")],
+    mode: "curated",
+    sources: [ref("bis-debt"), ref("cips"), ref("ndb"), ref("bcb-sgs-13762"), dated("bcb-sgs-10813", "BCB — PTAX Compra", "https://api.bcb.gov.br/dados/serie/bcdata.sgs.10813", PTAX_RESERVE.date)],
     indicators: [
       { labelPt: "Mercado de títulos em moeda local (BRICS + LATAM)", labelEn: "Local-currency bond market (BRICS + LATAM)", valuePt: kpis.lcBondMarketTotal, valueEn: kpis.lcBondMarketTotal, sourceId: "bis-debt", ...A("lc-market-total", "derived") },
       { labelPt: "Throughput do CIPS", labelEn: "CIPS throughput", valuePt: kpis.cipsThroughput, valueEn: kpis.cipsThroughput, sourceId: "cips", ...V("direct") },
@@ -333,8 +334,8 @@ export const SECTION_LAYERS: SectionLayerSpec[] = [
     id: "oil",
     titlePt: "Vetor petróleo",
     titleEn: "Oil vector",
-    mode: "mixed",
-    sources: [ref("eia-fred"), live("yahoo-finance", "Yahoo Finance — Brent/WTI", "https://finance.yahoo.com/")],
+    mode: "curated",
+    sources: [ref("eia-fred"), dated("fred-brent", "EIA / FRED — Brent", "https://fred.stlouisfed.org/series/DCOILBRENTEU", oil.brent?.latest.date ?? openMarkets.retrievedAt.slice(0, 10)), dated("fred-wti", "EIA / FRED — WTI", "https://fred.stlouisfed.org/series/DCOILWTICO", oil.wti?.latest.date ?? openMarkets.retrievedAt.slice(0, 10))],
     indicators: [
       ...(oil.brent ? [{ labelPt: `Brent · média ${lastYearOf(oil.brent.annual)}`, labelEn: `Brent · ${lastYearOf(oil.brent.annual)} average`, ...val((n, l) => `US$ ${n(oil.brent!.annual[lastYearOf(oil.brent!.annual)], 2)}${l === "pt" ? "/barril" : "/bbl"}`), sourceId: "eia-fred", ...V("derived") }] : []),
       ...(oil.wti ? [{ labelPt: `WTI · média ${lastYearOf(oil.wti.annual)}`, labelEn: `WTI · ${lastYearOf(oil.wti.annual)} average`, ...val((n, l) => `US$ ${n(oil.wti!.annual[lastYearOf(oil.wti!.annual)], 2)}${l === "pt" ? "/barril" : "/bbl"}`), sourceId: "eia-fred", ...V("derived") }] : []),
@@ -358,10 +359,18 @@ const REGION_BUILDERS: Record<string, (r: Region) => SectionLayerSpec> = {
 };
 
 /** Camadas da seção; seções filtráveis são recalculadas para `region`. */
-export function getSectionLayers(id: string, region: Region = "all"): SectionLayerSpec | undefined {
+export function getSectionLayers(id: string, region: Region = "all", quotes?: Quotes): SectionLayerSpec | undefined {
   const builder = REGION_BUILDERS[id];
   if (builder) return builder(region);
-  return SECTION_LAYERS.find((s) => s.id === id);
+  const spec = SECTION_LAYERS.find((s) => s.id === id);
+  if (!spec || !quotes) return spec;
+  return { ...spec, sources: spec.sources.map(source => quoteReference(source, quotes)) };
+}
+
+function quoteReference(source: LayerSource, quotes: Quotes): LayerSource {
+  const dates: Record<string, string> = { "bcb-sgs-10813": quotes.ptax.date, "fred-brent": quotes.brent.date, "fred-wti": quotes.wti.date };
+  if (source.id === "bcb-sgs-10813" && quotes.ptax.source === "BCB Olinda PTAX") return { ...source, url: "https://olinda.bcb.gov.br/olinda/servico/PTAX/versao/v1/documentacao", asOf: quotes.ptax.date };
+  return { ...source, asOf: dates[source.id] || source.asOf };
 }
 
 /** Frescor de uma fonte em relação a `now`. */

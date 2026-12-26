@@ -1,0 +1,175 @@
+# Mesmos horários (UTC) dos workflows atuais. Cada execução fica registrada na tabela execucao.
+# Falha total ou parcial encerra o Job como falho; há uma nova tentativa.
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: diario, labels: {app: coletor}}
+spec:
+  schedule: "17 6 * * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 5
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 3600
+      template:
+        metadata: {labels: {app: coletor}}
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext: {runAsNonRoot: true, runAsUser: 10001, seccompProfile: {type: RuntimeDefault}}
+          containers:
+            - name: coletor
+              image: odin-coletor
+              args: [diario]
+              env: [{name: ODIN_JOB, valueFrom: {fieldRef: {fieldPath: "metadata.labels['batch.kubernetes.io/job-name']"}}}]
+              envFrom: [{configMapRef: {name: odin-postgres}}, {configMapRef: {name: odin-ambiente}}, {secretRef: {name: odin-coletor}}]
+              resources: {requests: {cpu: 100m, memory: 256Mi}, limits: {memory: 512Mi}}
+              securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: mercados, labels: {app: coletor}}
+spec:
+  schedule: "41 6 * * 1"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 5
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 3600
+      template:
+        metadata: {labels: {app: coletor}}
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext: {runAsNonRoot: true, runAsUser: 10001, seccompProfile: {type: RuntimeDefault}}
+          containers:
+            - name: coletor
+              image: odin-coletor
+              args: [mercados]
+              env: [{name: ODIN_JOB, valueFrom: {fieldRef: {fieldPath: "metadata.labels['batch.kubernetes.io/job-name']"}}}]
+              envFrom: [{configMapRef: {name: odin-postgres}}, {configMapRef: {name: odin-ambiente}}, {secretRef: {name: odin-coletor}}]
+              resources: {requests: {cpu: 100m, memory: 256Mi}, limits: {memory: 512Mi}}
+              securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: agro, labels: {app: coletor}}
+spec:
+  schedule: "47 10 * * 1"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 5
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 3600
+      template:
+        metadata: {labels: {app: coletor}}
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext: {runAsNonRoot: true, runAsUser: 10001, seccompProfile: {type: RuntimeDefault}}
+          containers:
+            - name: coletor
+              image: odin-coletor
+              args: [agro]
+              env: [{name: ODIN_JOB, valueFrom: {fieldRef: {fieldPath: "metadata.labels['batch.kubernetes.io/job-name']"}}}]
+              envFrom: [{configMapRef: {name: odin-postgres}}, {configMapRef: {name: odin-ambiente}}, {secretRef: {name: odin-coletor}}]
+              resources: {requests: {cpu: 100m, memory: 128Mi}, limits: {memory: 512Mi}}
+              securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: previsao, labels: {app: coletor}}
+spec:
+  schedule: "23 8,20 * * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 5
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 3600
+      template:
+        metadata: {labels: {app: coletor}}
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext: {runAsNonRoot: true, runAsUser: 10001, seccompProfile: {type: RuntimeDefault}}
+          containers:
+            - name: coletor
+              image: odin-coletor-clima
+              args: [previsao]
+              env: [{name: ODIN_JOB, valueFrom: {fieldRef: {fieldPath: "metadata.labels['batch.kubernetes.io/job-name']"}}}]
+              envFrom: [{configMapRef: {name: odin-postgres}}, {configMapRef: {name: odin-ambiente}}, {secretRef: {name: odin-coletor}}]
+              resources: {requests: {cpu: 100m, memory: 512Mi}, limits: {memory: 1536Mi}}
+              securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: oceano, labels: {app: coletor}}
+spec:
+  schedule: "17 9 * * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 5
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 3600
+      template:
+        metadata: {labels: {app: coletor}}
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext: {runAsNonRoot: true, runAsUser: 10001, seccompProfile: {type: RuntimeDefault}}
+          containers:
+            - name: coletor
+              image: odin-coletor-clima
+              args: [oceano]
+              env: [{name: ODIN_JOB, valueFrom: {fieldRef: {fieldPath: "metadata.labels['batch.kubernetes.io/job-name']"}}}]
+              envFrom: [{configMapRef: {name: odin-postgres}}, {configMapRef: {name: odin-ambiente}}, {secretRef: {name: odin-coletor}}]
+              resources: {requests: {cpu: 100m, memory: 512Mi}, limits: {memory: 1536Mi}}
+              securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: chuva, labels: {app: coletor}}
+spec:
+  schedule: "53 11 1 1,4,7,10 *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 5
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 3600
+      template:
+        metadata: {labels: {app: coletor}}
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext: {runAsNonRoot: true, runAsUser: 10001, seccompProfile: {type: RuntimeDefault}}
+          containers:
+            - name: coletor
+              image: odin-coletor-chuva
+              args: [chuva]
+              env: [{name: ODIN_JOB, valueFrom: {fieldRef: {fieldPath: "metadata.labels['batch.kubernetes.io/job-name']"}}}]
+              envFrom: [{configMapRef: {name: odin-postgres}}, {configMapRef: {name: odin-ambiente}}, {secretRef: {name: odin-coletor}}]
+              resources: {requests: {cpu: 100m, memory: 1Gi}, limits: {memory: 3Gi}}
+              securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}

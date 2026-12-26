@@ -1,0 +1,16 @@
+# Disco criado junto com o cluster e apagado com ele. Declarado aqui, e não criado sob demanda,
+# para que nenhum disco fique para trás cobrando depois do desligamento.
+apiVersion: v1
+kind: PersistentVolume
+metadata: {name: odin-dados}
+spec:
+  capacity: {storage: 10Gi}
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef: {namespace: odin, name: dados-postgres-0}
+  csi: {driver: pd.csi.storage.gke.io, volumeHandle: ODIN_DISCO, fsType: ext4}
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions: [{key: topology.kubernetes.io/zone, operator: In, values: [ODIN_ZONA]}]

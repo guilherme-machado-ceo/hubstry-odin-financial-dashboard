@@ -1,0 +1,126 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  ODIN-INFRA-02, parte que fica: acesso do GitHub, bucket das copias e freio que apaga o cluster no prazo.
+  Nao ha cobranca fixa aqui; o bucket guarda poucos MB e se esvazia sozinho em 30 dias.
+Parameters:
+  Prazo: {Type: String, Description: "Instante UTC do desligamento, AAAA-MM-DDThh:mm:ss"}
+  FimDoFreio: {Type: String, Description: "Ate quando o freio repete a tentativa"}
+Resources:
+  Copias:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub odin-infra-02-${AWS::AccountId}
+      PublicAccessBlockConfiguration: {BlockPublicAcls: true, BlockPublicPolicy: true, IgnorePublicAcls: true, RestrictPublicBuckets: true}
+      LifecycleConfiguration:
+        Rules: [{Id: trinta-dias, Status: Enabled, ExpirationInDays: 30, AbortIncompleteMultipartUpload: {DaysAfterInitiation: 1}}]
+
+  # Identidade do workflow odin-nuvens.yml, so na main deste repositorio. Sem chave fixa.
+  GitHub:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: odin-infra-02-github
+      MaxSessionDuration: 7200
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Federated: !Sub "arn:aws:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com"}
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:repository_id: "1283590616"
+                token.actions.githubusercontent.com:job_workflow_ref: guilherme-machado-ceo/hubstry-odin-financial-dashboard/.github/workflows/odin-nuvens.yml@refs/heads/main
+                # Formato antigo e formato com identificadores, adotado pelo GitHub em 2026.
+                token.actions.githubusercontent.com:sub:
+                  - repo:guilherme-machado-ceo/hubstry-odin-financial-dashboard:ref:refs/heads/main
+                  - repo:guilherme-machado-ceo@177177609/hubstry-odin-financial-dashboard@1283590616:ref:refs/heads/main
+      Policies:
+        - PolicyName: operar
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - {Effect: Allow, Action: "ecr:GetAuthorizationToken", Resource: "*"}
+              - Effect: Allow
+                Action: ["ecr:BatchCheckLayerAvailability", "ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer", "ecr:InitiateLayerUpload", "ecr:UploadLayerPart", "ecr:CompleteLayerUpload", "ecr:PutImage", "ecr:DescribeImages"]
+                Resource: !Sub "arn:aws:ecr:${AWS::Region}:${AWS::AccountId}:repository/odin-infra-02/*"
+              - Effect: Allow
+                Action: ["eks:DescribeCluster", "eks:DescribeNodegroup", "eks:ListNodegroups", "eks:UpdateNodegroupConfig"]
+                Resource:
+                  - !Sub "arn:aws:eks:${AWS::Region}:${AWS::AccountId}:cluster/odin-infra-02"
+                  - !Sub "arn:aws:eks:${AWS::Region}:${AWS::AccountId}:nodegroup/odin-infra-02/*"
+              - Effect: Allow
+                Action: ["cloudformation:DescribeStacks", "cloudformation:DescribeStackEvents", "cloudformation:DeleteStack"]
+                Resource: !Sub "arn:aws:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/odin-infra-02/*"
+              - {Effect: Allow, Action: "cloudformation:DescribeStacks", Resource: !Sub "arn:aws:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/odin-infra-02-base/*"}
+              - {Effect: Allow, Action: "iam:PassRole", Resource: !GetAtt Limpeza.Arn, Condition: {StringEquals: {iam:PassedToService: cloudformation.amazonaws.com}}}
+              - {Effect: Allow, Action: "s3:ListBucket", Resource: !GetAtt Copias.Arn}
+              - {Effect: Allow, Action: "s3:GetObject", Resource: !Sub "${Copias.Arn}/*"}
+              - {Effect: Allow, Action: ["ec2:DescribeVolumes", "ec2:DescribeInstances", "ec2:DescribeAddresses", "ec2:DescribeNetworkInterfaces", "ec2:DescribeVpcs", "ecr:DescribeRepositories", "ce:GetCostAndUsage"], Resource: "*"}
+
+  # O CloudFormation usa este papel para apagar o que ele mesmo criou no stack odin-infra-02.
+  Limpeza:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: odin-infra-02-limpeza
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{Effect: Allow, Principal: {Service: cloudformation.amazonaws.com}, Action: "sts:AssumeRole"}]
+      Policies:
+        - PolicyName: apagar
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - {Effect: Allow, Action: ["ec2:Describe*", "eks:Describe*", "eks:List*", "autoscaling:Describe*", "ecr:DescribeRepositories"], Resource: "*"}
+              - Effect: Allow
+                Action: ["eks:DeleteCluster", "eks:DeleteNodegroup", "eks:DeleteAddon", "eks:DeleteAccessEntry", "eks:DisassociateAccessPolicy", "eks:DeletePodIdentityAssociation"]
+                Resource:
+                  - !Sub "arn:aws:eks:${AWS::Region}:${AWS::AccountId}:cluster/odin-infra-02"
+                  - !Sub "arn:aws:eks:${AWS::Region}:${AWS::AccountId}:*/odin-infra-02/*"
+              - Effect: Allow
+                Action: ["ec2:DeleteVolume", "ec2:DetachVolume", "ec2:DeleteVpc", "ec2:DeleteSubnet", "ec2:DeleteRouteTable", "ec2:DeleteRoute", "ec2:DisassociateRouteTable", "ec2:DetachInternetGateway", "ec2:DeleteInternetGateway", "ec2:DeleteSecurityGroup", "ec2:DeleteNetworkInterface", "ec2:ModifySubnetAttribute", "ec2:ModifyVpcAttribute", "ec2:DeleteTags"]
+                Resource: "*"
+                Condition: {StringEquals: {"aws:RequestedRegion": !Ref AWS::Region, "aws:ResourceTag/projeto": odin-infra-02}}
+              - Effect: Allow
+                Action: ["ecr:DeleteRepository", "ecr:BatchDeleteImage", "ecr:ListImages"]
+                Resource: !Sub "arn:aws:ecr:${AWS::Region}:${AWS::AccountId}:repository/odin-infra-02/*"
+              - Effect: Allow
+                Action: ["iam:GetRole", "iam:DeleteRole", "iam:DetachRolePolicy", "iam:DeleteRolePolicy", "iam:GetRolePolicy", "iam:ListRolePolicies", "iam:ListAttachedRolePolicies", "iam:ListInstanceProfilesForRole", "iam:PassRole"]
+                Resource: !Sub "arn:aws:iam::${AWS::AccountId}:role/odin-infra-02-c-*"
+
+  Agendador:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: odin-infra-02-agendador
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{Effect: Allow, Principal: {Service: scheduler.amazonaws.com}, Action: "sts:AssumeRole", Condition: {StringEquals: {"aws:SourceAccount": !Ref AWS::AccountId}}}]
+      Policies:
+        - PolicyName: disparar
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - {Effect: Allow, Action: "cloudformation:DeleteStack", Resource: !Sub "arn:aws:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/odin-infra-02/*"}
+              - {Effect: Allow, Action: "iam:PassRole", Resource: !GetAtt Limpeza.Arn}
+
+  # Freio: a partir do prazo, manda apagar o stack a cada 2 horas, por 2 dias.
+  Freio:
+    Type: AWS::Scheduler::Schedule
+    Properties:
+      Name: odin-infra-02-desligar
+      Description: Apaga o cluster do ODIN-INFRA-02 no fim do prazo
+      ScheduleExpression: rate(2 hours)
+      ScheduleExpressionTimezone: UTC
+      StartDate: !Sub "${Prazo}.000Z"
+      EndDate: !Sub "${FimDoFreio}.000Z"
+      FlexibleTimeWindow: {Mode: "OFF"}
+      State: ENABLED
+      Target:
+        Arn: arn:aws:scheduler:::aws-sdk:cloudformation:deleteStack
+        RoleArn: !GetAtt Agendador.Arn
+        Input: !Sub '{"StackName":"odin-infra-02","RoleARN":"${Limpeza.Arn}"}'
+        RetryPolicy: {MaximumRetryAttempts: 5, MaximumEventAgeInSeconds: 3600}
+Outputs:
+  Bucket: {Value: !Ref Copias}

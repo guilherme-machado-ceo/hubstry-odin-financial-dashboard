@@ -4,23 +4,11 @@
   "framework": "vite",
   "rewrites": [
     {
-      "source": "/assets/:path*",
-      "destination": "/assets/:path*"
-    },
-    {
-      "source": "/favicon.ico",
-      "destination": "/favicon.ico"
-    },
-    {
-      "source": "/3d-infra.jpg",
-      "destination": "/3d-infra.jpg"
-    },
-    {
       "source": "/embed/:id",
       "destination": "/index.html"
     },
     {
-      "source": "/(.*)",
+      "source": "/((?!assets/|data/|_vercel/).*)",
       "destination": "/index.html"
     }
   ],

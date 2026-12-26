@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-08T00:04:26Z",
+  "generatedAt": "2026-12-23T17:56:56Z",
   "sources": {
     "lspa": {
       "name": "IBGE — Levantamento Sistemático da Produção Agrícola (LSPA), tabela SIDRA 6588",
@@ -18,10 +18,6 @@
       "code": "39443",
       "name": "Soja",
       "series": [
-        {
-          "period": "2025-10",
-          "tonnes": 165913102.0
-        },
         {
           "period": "2025-11",
           "tonnes": 165957783.0
@@ -69,20 +65,20 @@
         {
           "period": "2026-10",
           "tonnes": 174987245.0
+        },
+        {
+          "period": "2026-11",
+          "tonnes": 175150881.0
         }
       ],
-      "latestPeriod": "2026-10",
-      "latestTonnes": 174987245.0,
-      "changeVsPreviousEstimatePct": 0.0
+      "latestPeriod": "2026-11",
+      "latestTonnes": 175150881.0,
+      "changeVsPreviousEstimatePct": 0.09
     },
     {
       "code": "39441",
       "name": "Milho (1ª safra)",
       "series": [
-        {
-          "period": "2025-10",
-          "tonnes": 26067731.0
-        },
         {
           "period": "2025-11",
           "tonnes": 25753745.0
@@ -130,20 +126,20 @@
         {
           "period": "2026-10",
           "tonnes": 29690217.0
+        },
+        {
+          "period": "2026-11",
+          "tonnes": 29582869.0
         }
       ],
-      "latestPeriod": "2026-10",
-      "latestTonnes": 29690217.0,
-      "changeVsPreviousEstimatePct": -0.08
+      "latestPeriod": "2026-11",
+      "latestTonnes": 29582869.0,
+      "changeVsPreviousEstimatePct": -0.36
     },
     {
       "code": "39442",
       "name": "Milho (2ª safra)",
       "series": [
-        {
-          "period": "2025-10",
-          "tonnes": 115549709.0
-        },
         {
           "period": "2025-11",
           "tonnes": 115863997.0
@@ -191,20 +187,20 @@
         {
           "period": "2026-10",
           "tonnes": 115853558.0
+        },
+        {
+          "period": "2026-11",
+          "tonnes": 115800401.0
         }
       ],
-      "latestPeriod": "2026-10",
-      "latestTonnes": 115853558.0,
-      "changeVsPreviousEstimatePct": 1.95
+      "latestPeriod": "2026-11",
+      "latestTonnes": 115800401.0,
+      "changeVsPreviousEstimatePct": -0.05
     },
     {
       "code": "39429",
       "name": "Algodão herbáceo",
       "series": [
-        {
-          "period": "2025-10",
-          "tonnes": 9809124.0
-        },
         {
           "period": "2025-11",
           "tonnes": 9881733.0
@@ -252,20 +248,20 @@
         {
           "period": "2026-10",
           "tonnes": 9495531.0
+        },
+        {
+          "period": "2026-11",
+          "tonnes": 9588439.0
         }
       ],
-      "latestPeriod": "2026-10",
-      "latestTonnes": 9495531.0,
-      "changeVsPreviousEstimatePct": -0.01
+      "latestPeriod": "2026-11",
+      "latestTonnes": 9588439.0,
+      "changeVsPreviousEstimatePct": 0.98
     },
     {
       "code": "39432",
       "name": "Arroz",
       "series": [
-        {
-          "period": "2025-10",
-          "tonnes": 12568548.0
-        },
         {
           "period": "2025-11",
           "tonnes": 12585005.0
@@ -313,20 +309,20 @@
         {
           "period": "2026-10",
           "tonnes": 11263050.0
+        },
+        {
+          "period": "2026-11",
+          "tonnes": 11275070.0
         }
       ],
-      "latestPeriod": "2026-10",
-      "latestTonnes": 11263050.0,
-      "changeVsPreviousEstimatePct": 0.43
+      "latestPeriod": "2026-11",
+      "latestTonnes": 11275070.0,
+      "changeVsPreviousEstimatePct": 0.11
     },
     {
       "code": "39445",
       "name": "Trigo",
       "series": [
-        {
-          "period": "2025-10",
-          "tonnes": 7865759.0
-        },
         {
           "period": "2025-11",
           "tonnes": 7911914.0
@@ -374,20 +370,20 @@
         {
           "period": "2026-10",
           "tonnes": 5282130.0
+        },
+        {
+          "period": "2026-11",
+          "tonnes": 5114480.0
         }
       ],
-      "latestPeriod": "2026-10",
-      "latestTonnes": 5282130.0,
-      "changeVsPreviousEstimatePct": -10.98
+      "latestPeriod": "2026-11",
+      "latestTonnes": 5114480.0,
+      "changeVsPreviousEstimatePct": -3.17
     },
     {
       "code": "39454",
       "name": "Café arábica",
       "series": [
-        {
-          "period": "2025-10",
-          "tonnes": 2191725.0
-        },
         {
           "period": "2025-11",
           "tonnes": 2191690.0
@@ -435,20 +431,20 @@
         {
           "period": "2026-10",
           "tonnes": 2827799.0
+        },
+        {
+          "period": "2026-11",
+          "tonnes": 2828722.0
         }
       ],
-      "latestPeriod": "2026-10",
-      "latestTonnes": 2827799.0,
-      "changeVsPreviousEstimatePct": 1.83
+      "latestPeriod": "2026-11",
+      "latestTonnes": 2828722.0,
+      "changeVsPreviousEstimatePct": 0.03
     },
     {
       "code": "39455",
       "name": "Café canephora",
       "series": [
-        {
-          "period": "2025-10",
-          "tonnes": 1238206.0
-        },
         {
           "period": "2025-11",
           "tonnes": 1240616.0
@@ -496,20 +492,20 @@
         {
           "period": "2026-10",
           "tonnes": 1319875.0
+        },
+        {
+          "period": "2026-11",
+          "tonnes": 1319851.0
         }
       ],
-      "latestPeriod": "2026-10",
-      "latestTonnes": 1319875.0,
-      "changeVsPreviousEstimatePct": 1.38
+      "latestPeriod": "2026-11",
+      "latestTonnes": 1319851.0,
+      "changeVsPreviousEstimatePct": -0.0
     },
     {
       "code": "39456",
       "name": "Cana-de-açúcar",
       "series": [
-        {
-          "period": "2025-10",
-          "tonnes": 699929028.0
-        },
         {
           "period": "2025-11",
           "tonnes": 697015577.0
@@ -557,11 +553,15 @@
         {
           "period": "2026-10",
           "tonnes": 738678270.0
+        },
+        {
+          "period": "2026-11",
+          "tonnes": 738998777.0
         }
       ],
-      "latestPeriod": "2026-10",
-      "latestTonnes": 738678270.0,
-      "changeVsPreviousEstimatePct": -0.0
+      "latestPeriod": "2026-11",
+      "latestTonnes": 738998777.0,
+      "changeVsPreviousEstimatePct": 0.04
     }
   ],
   "ndvi": [
@@ -570,55 +570,55 @@
       "name": "Sorriso (MT)",
       "lat": -12.55,
       "lon": -55.72,
-      "compositeDate": "2026-11-01",
-      "previousYearDate": "2025-11-01",
-      "current": 0.3326,
-      "previousYear": 0.3273,
-      "anomaly": 0.0053
+      "compositeDate": "2026-11-17",
+      "previousYearDate": "2025-11-17",
+      "current": 0.3126,
+      "previousYear": 0.3211,
+      "anomaly": -0.0085
     },
     {
       "id": "rio-verde-go",
       "name": "Rio Verde (GO)",
       "lat": -17.79,
       "lon": -50.92,
-      "compositeDate": "2026-11-01",
-      "previousYearDate": "2025-11-01",
-      "current": 0.2726,
-      "previousYear": 0.2335,
-      "anomaly": 0.0391
+      "compositeDate": "2026-11-17",
+      "previousYearDate": "2025-11-17",
+      "current": 0.2903,
+      "previousYear": 0.2324,
+      "anomaly": 0.0579
     },
     {
       "id": "lem-ba",
       "name": "Luís Eduardo Magalhães (BA)",
       "lat": -12.09,
       "lon": -45.8,
-      "compositeDate": "2026-11-01",
-      "previousYearDate": "2025-11-01",
-      "current": 0.2074,
-      "previousYear": 0.1894,
-      "anomaly": 0.018
+      "compositeDate": "2026-11-17",
+      "previousYearDate": "2025-11-17",
+      "current": 0.2206,
+      "previousYear": 0.1897,
+      "anomaly": 0.0309
     },
     {
       "id": "dourados-ms",
       "name": "Dourados (MS)",
       "lat": -22.22,
       "lon": -54.81,
-      "compositeDate": "2026-11-01",
-      "previousYearDate": "2025-11-01",
-      "current": 0.3841,
-      "previousYear": 0.356,
-      "anomaly": 0.0281
+      "compositeDate": "2026-11-17",
+      "previousYearDate": "2025-11-17",
+      "current": 0.4166,
+      "previousYear": 0.3544,
+      "anomaly": 0.0622
     },
     {
       "id": "cascavel-pr",
       "name": "Cascavel (PR)",
       "lat": -24.96,
       "lon": -53.46,
-      "compositeDate": "2026-11-01",
-      "previousYearDate": "2025-11-01",
-      "current": 0.2875,
-      "previousYear": 0.2512,
-      "anomaly": 0.0363
+      "compositeDate": "2026-11-17",
+      "previousYearDate": "2025-11-17",
+      "current": 0.3261,
+      "previousYear": 0.3038,
+      "anomaly": 0.0223
     }
   ]
 }

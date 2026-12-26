@@ -4,20 +4,22 @@
 // (snapshot DefiLlama), on-chain live via mempool.space (sem chave)
 // e a ponte temática: carbono tokenizado (Toucan/KlimaDAO).
 // ============================================================
-import { useEffect, useState, useRef } from "react";
+import { useRef } from "react";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from "recharts";
 import { t, getLocale } from "@/i18n";
 import ExportButton from "./ExportButton";
-import EstBadge from "./EstBadge";
 import { Share2, Radio, Bitcoin, Coins, Layers, Leaf } from "lucide-react";
-import { fetchSnapshot, fetchJson, formatUpdatedAt } from "@/lib/api";
-import { FALLBACK_CRYPTO, FALLBACK_STABLECOINS, FALLBACK_RWA } from "@/data/blockchainData";
-import type { CryptoAsset, StablecoinData, RwaData, MempoolFees } from "@/data/blockchainData";
+import { useBlockchainData } from "@/lib/useBlockchainData";
+import BlockchainProvenance from "./BlockchainProvenance";
 
 interface Props { onSourceClick: (id: string) => void; onEmbedClick: (id: string) => void; }
 
 const STABLE_COLORS = ["#00FFFF", "#4488FF", "#00FF88", "#FF8C00", "#FF4444", "#AA66FF", "#888888", "#555555"];
 
+function apiFetchLabel(available: boolean, pt: boolean): string {
+  if (!available) return "";
+  return pt ? "· consulta API" : "· API fetch";
+}
 function fmtB(v: number): string {
   if (v >= 1e9) return `$${(v / 1e9).toFixed(1)}B`;
   if (v >= 1e6) return `$${(v / 1e6).toFixed(1)}M`;
@@ -27,36 +29,13 @@ function fmtB(v: number): string {
 
 export default function BlockchainSection({ onSourceClick, onEmbedClick }: Props) {
   const chartRef = useRef<HTMLDivElement>(null);
-  const [crypto, setCrypto] = useState<CryptoAsset[]>(FALLBACK_CRYPTO);
-  const [stables, setStables] = useState<StablecoinData>(FALLBACK_STABLECOINS);
-  const [rwaData, setRwaData] = useState<RwaData>(FALLBACK_RWA);
-  const [fees, setFees] = useState<MempoolFees | null>(null);
-  const [blockHeight, setBlockHeight] = useState<number | null>(null);
-  const [isLive, setIsLive] = useState(false);
-  const [updatedAt, setUpdatedAt] = useState<string | null>(null);
+  const { crypto, stables, rwaData, fees, blockHeight, origins } = useBlockchainData();
   const locale = getLocale();
-
-  useEffect(() => {
-    // Snapshots diários (DefiLlama via GitHub Actions)
-    fetchSnapshot<{ assets: CryptoAsset[] }>("crypto-market.json", { assets: FALLBACK_CRYPTO })
-      .then((res) => { setCrypto(res.data.assets); if (res.isLive) { setIsLive(true); setUpdatedAt(res.updatedAt); } });
-    fetchSnapshot<StablecoinData>("stablecoins.json", FALLBACK_STABLECOINS)
-      .then((res) => setStables(res.data));
-    fetchSnapshot<RwaData>("rwa-protocols.json", FALLBACK_RWA)
-      .then((res) => setRwaData(res.data));
-    // Live on-chain (mempool.space — CORS livre, sem chave)
-    fetchJson<MempoolFees>("https://mempool.space/api/v1/fees/recommended")
-      .then((f) => { setFees(f); setIsLive(true); })
-      .catch(() => {});
-    fetchJson<number>("https://mempool.space/api/blocks/tip/height")
-      .then((h) => setBlockHeight(h))
-      .catch(() => {});
-  }, []);
 
   const btc = crypto.find((a) => a.symbol === "BTC");
   const eth = crypto.find((a) => a.symbol === "ETH");
   const stablesChart = [...stables.assets].sort((a, b) => b.mcapUsd - a.mcapUsd).slice(0, 8);
-  const jsonData = { crypto, stablecoins: stables, rwa: rwaData };
+  const jsonData = { crypto, stablecoins: stables, rwa: rwaData, provenance: origins };
 
   return (
     <section id="blockchain" className="border-b border-[#1a1a1a] bg-[#050505]">
@@ -64,15 +43,7 @@ export default function BlockchainSection({ onSourceClick, onEmbedClick }: Props
         <div className="flex items-start justify-between mb-6">
           <div>
             <div className="flex items-center gap-2 mb-1">
-              {isLive ? (
-                <span className="inline-flex items-center gap-1.5 text-[9px] font-mono text-[#00FF88] border border-[#00FF88]/30 px-1.5 py-0.5">
-                  <Radio size={10} className="animate-pulse" />
-                  {locale === "pt" ? "DADOS AO VIVO" : "LIVE DATA"}
-                  {updatedAt && <span className="text-[#00FF88]/60">— {formatUpdatedAt(updatedAt, locale)}</span>}
-                </span>
-              ) : (
-                <EstBadge />
-              )}
+              <BlockchainProvenance origins={origins} />
             </div>
             <h2 className="text-xl font-bold text-[#e0e0e0] tracking-tight">{t("blockchain.title")}</h2>
             <p className="text-[11px] font-mono text-[#555] mt-1 max-w-2xl leading-relaxed">{t("blockchain.subtitle")}</p>
@@ -114,7 +85,7 @@ export default function BlockchainSection({ onSourceClick, onEmbedClick }: Props
             <div>
               <div className="text-[9px] font-mono text-[#555] uppercase tracking-widest">{t("blockchain.kpiFee")}</div>
               <div className="text-lg font-mono font-bold text-[#00FF88]">{fees ? `${fees.fastestFee} sat/vB` : "—"}</div>
-              <div className="text-[8px] font-mono text-[#444]">mempool.space {fees ? "· live" : ""}</div>
+              <div className="text-[8px] font-mono text-[#444]">mempool.space {apiFetchLabel(fees !== null, locale === "pt")}</div>
             </div>
           </div>
         </div>

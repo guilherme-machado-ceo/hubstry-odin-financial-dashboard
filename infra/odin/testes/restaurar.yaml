@@ -1,0 +1,19 @@
+apiVersion: batch/v1
+kind: Job
+metadata: {name: restaurar, namespace: odin}
+spec:
+  backoffLimit: 0
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, runAsUser: 70, runAsGroup: 70, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: restaurar
+          image: postgres@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
+          envFrom: [{configMapRef: {name: odin-postgres}}, {secretRef: {name: odin-postgres}}]
+          command: [sh, -euc]
+          args: ["cd /backup; f=$(ls -1t odin-*.dump | head -1); sha256sum -c \"$f.sha256\"; createdb odin_restaurado; pg_restore --exit-on-error -d odin_restaurado \"$f\""]
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+          volumeMounts: [{name: backup, mountPath: /backup, readOnly: true}]
+      volumes: [{name: backup, persistentVolumeClaim: {claimName: backup}}]

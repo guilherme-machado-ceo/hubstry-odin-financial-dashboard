@@ -1,0 +1,80 @@
+name: ODIN Infra (PostgreSQL e Kubernetes de teste)
+
+# Só testes: nenhuma credencial, nenhuma escrita no repositório, nenhuma nuvem.
+on:
+  pull_request:
+    paths:
+      - "infra/odin/**"
+      - "scripts/**"
+      - ".github/workflows/odin-infra.yml"
+      - ".github/workflows/odin-nuvens.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: odin-infra-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  testes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
+        env: {POSTGRES_USER: ci, POSTGRES_PASSWORD: ci, POSTGRES_DB: odin}
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U ci" --health-interval 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/odin
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - run: python3 -m venv /tmp/v && /tmp/v/bin/pip install -q -r infra/odin/requirements.txt
+      - run: /tmp/v/bin/python -m unittest discover -s infra/odin/testes -v
+      - run: shellcheck -x -S warning infra/odin/testes/*.sh infra/odin/nuvens/*.sh
+
+  kubernetes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+      - name: Exportar o histórico do Git
+        run: PYTHONPATH=infra/odin python3 -m odin_infra.historico exportar infra/odin/.historico
+      - name: Construir as imagens
+        run: |
+          for alvo in coletor coletor-clima coletor-chuva carga copia; do
+            docker build --progress=plain -f infra/odin/docker/Dockerfile --target "$alvo" -t "odin-$alvo:teste" .
+          done
+          docker images --format '{{.Repository}} {{.Size}}' | grep ^odin-
+      - name: Conferir os manifestos das nuvens
+        run: |
+          export SAIDA=/tmp/manifestos; mkdir -p "$SAIDA"; d=sha256:$(printf '0%.0s' $(seq 64))
+          for i in odin-coletor odin-coletor-clima odin-coletor-chuva odin-carga odin-copia postgres; do echo "$i $d"; done > "$SAIDA/digests.txt"
+          infra/odin/nuvens/operar.sh manifesto gke projects/hubstry-app/zones/us-central1-a/disks/odin-infra-02-dados us-central1-a
+          infra/odin/nuvens/operar.sh manifesto eks vol-0123456789abcdef0 us-east-1a
+          grep -hE 'image:|volumeHandle|schedule:|COPIA_DESTINO|AMBIENTE:' /tmp/gke.yaml /tmp/eks.yaml
+      - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with:
+          cluster_name: odin
+      - name: Carregar as imagens no cluster
+        run: kind load docker-image --name odin odin-coletor:teste odin-coletor-clima:teste odin-coletor-chuva:teste odin-carga:teste odin-copia:teste
+      - name: Validar os manifestos das nuvens na API do Kubernetes
+        run: |
+          kubectl create namespace odin
+          for n in gke eks; do kubectl apply --dry-run=server -f "/tmp/$n.yaml"; done
+      - name: Prova completa
+        run: SAIDA=/tmp/evidencias infra/odin/testes/kubernetes.sh
+      - name: Resumo
+        if: always()
+        run: |
+          for f in /tmp/evidencias/*; do [ -f "$f" ] && { echo "### $(basename "$f")"; echo '```'; cat "$f"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; done; true
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        if: always()
+        with:
+          name: odin-infra-evidencias
+          path: /tmp/evidencias
+          if-no-files-found: ignore

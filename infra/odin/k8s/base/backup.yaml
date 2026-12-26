@@ -1,0 +1,41 @@
+# Cópia diária: o pg_dump grava numa pasta temporária e o segundo contêiner a envia para o
+# destino de odin-ambiente. A conta "backup" recebe da nuvem só a permissão de gravar no bucket.
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: backup}
+automountServiceAccountToken: false
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: backup}
+spec:
+  schedule: "30 23 * * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        spec:
+          restartPolicy: Never
+          serviceAccountName: backup
+          automountServiceAccountToken: false
+          securityContext: {runAsNonRoot: true, runAsUser: 70, runAsGroup: 70, fsGroup: 70, seccompProfile: {type: RuntimeDefault}}
+          initContainers:
+            - name: dump
+              image: postgres
+              envFrom: [{configMapRef: {name: odin-postgres}}, {secretRef: {name: odin-postgres}}]
+              command: [sh, -euc]
+              args: ["f=/copia/odin-$(date -u +%Y%m%dT%H%M%SZ).dump; pg_dump -Fc -n odin -f \"$f\"; pg_restore -l \"$f\" >/dev/null"]
+              resources: {requests: {cpu: 100m, memory: 64Mi}, limits: {memory: 256Mi}}
+              securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+              volumeMounts: [{name: copia, mountPath: /copia}]
+          containers:
+            - name: enviar
+              image: odin-copia
+              envFrom: [{configMapRef: {name: odin-ambiente}}]
+              resources: {requests: {cpu: 50m, memory: 128Mi}, limits: {memory: 384Mi}}
+              securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+              volumeMounts: [{name: copia, mountPath: /copia}]
+          volumes: [{name: copia, emptyDir: {}}]

@@ -9,9 +9,15 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContaine
 import { t, getLocale } from "@/i18n";
 import ExportButton from "./ExportButton";
 import { Share2, Landmark, Globe2, Scale, CalendarClock } from "lucide-react";
+import { validOwid } from "@/lib/snapshotValidators";
 import { fetchSnapshot, formatUpdatedAt } from "@/lib/api";
 import { CBAM_CERT_PRICES, CBAM_TIMELINE, CBAM_SECTORS, CARBON_INSTRUMENTS, FALLBACK_OWID, selectLastPublished, formatBadgeDate, formatBadgePrice } from "@/data/carbonData";
 import type { CbamCertPrice, OwidSeries } from "@/data/carbonData";
+
+function OwidFallback({ updatedAt }: { updatedAt: string | null }) {
+  if (updatedAt) return null;
+  return <span className="text-[9px] font-mono text-[#888]">OWID: {getLocale() === "pt" ? "RESERVA" : "FALLBACK"}</span>;
+}
 
 interface Props { onSourceClick: (id: string) => void; onEmbedClick: (id: string) => void; }
 
@@ -33,20 +39,10 @@ export function CarbonBadge({ currentCert, updatedAt }: { currentCert: CbamCertP
   );
 }
 
-export default function CarbonPricingSection({ onSourceClick, onEmbedClick }: Props) {
-  const chartRef = useRef<HTMLDivElement>(null);
-  const [owid, setOwid] = useState<OwidSeries[]>(FALLBACK_OWID);
-  const [updatedAt, setUpdatedAt] = useState<string | null>(null);
-  const locale = getLocale();
-
-  useEffect(() => {
-    fetchSnapshot<{ series: OwidSeries[] }>("owid-co2.json", { series: FALLBACK_OWID })
-      .then((res) => { setOwid(res.data.series); setUpdatedAt(res.updatedAt); });
-  }, []);
-
+function buildOwidChart(owid: OwidSeries[]) {
   // Série unificada para o LineChart: [{year, BRA, CHN, ...}]
   const years = [...new Set(owid.flatMap((s) => s.points.map((p) => p[0])))].sort((a, b) => a - b);
-  const owidChart = years.map((y) => {
+  return years.map((y) => {
     const row: Record<string, number> = { year: y };
     for (const s of owid) {
       const pt = s.points.find((p) => p[0] === y);
@@ -54,6 +50,20 @@ export default function CarbonPricingSection({ onSourceClick, onEmbedClick }: Pr
     }
     return row;
   });
+}
+
+export default function CarbonPricingSection({ onSourceClick, onEmbedClick }: Props) {
+  const chartRef = useRef<HTMLDivElement>(null);
+  const [owid, setOwid] = useState<OwidSeries[]>(FALLBACK_OWID);
+  const [updatedAt, setUpdatedAt] = useState<string | null>(null);
+  const locale = getLocale();
+
+  useEffect(() => {
+    fetchSnapshot<{ series: OwidSeries[] }>("owid-co2.json", { series: FALLBACK_OWID }, validOwid)
+      .then((res) => { setOwid(res.data.series); setUpdatedAt(res.updatedAt); });
+  }, []);
+
+  const owidChart = buildOwidChart(owid);
 
   const currentCert = selectLastPublished(CBAM_CERT_PRICES);
   const certChart = CBAM_CERT_PRICES.filter((c) => c.priceEur !== null);
@@ -67,6 +77,7 @@ export default function CarbonPricingSection({ onSourceClick, onEmbedClick }: Pr
           <div>
             <div className="flex items-center gap-2 mb-1">
               <CarbonBadge currentCert={currentCert} updatedAt={updatedAt} />
+              <OwidFallback updatedAt={updatedAt} />
             </div>
             <h2 className="text-xl font-bold text-[#e0e0e0] tracking-tight">{t("carbon.title")}</h2>
             <p className="text-[11px] font-mono text-[#555] mt-1 max-w-2xl leading-relaxed">{t("carbon.subtitle")}</p>

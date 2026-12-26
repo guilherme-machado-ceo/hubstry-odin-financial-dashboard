@@ -1,0 +1,17 @@
+# Teste no GitHub Actions: imagens locais. Os horários ficam suspensos; o teste dispara cada coletor.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources: [../base, destino.yaml]
+images:
+  - {name: odin-coletor, newTag: teste}
+  - {name: odin-coletor-clima, newTag: teste}
+  - {name: odin-coletor-chuva, newTag: teste}
+  - {name: odin-carga, newTag: teste}
+  - {name: odin-copia, newTag: teste}
+patches:
+  - target: {kind: CronJob}
+    patch: '[{"op": "add", "path": "/spec/suspend", "value": true}]'
+  - target: {kind: CronJob, name: backup}
+    patch: |
+      - {op: add, path: /spec/jobTemplate/spec/template/spec/volumes/-, value: {name: destino, persistentVolumeClaim: {claimName: backup}}}
+      - {op: add, path: /spec/jobTemplate/spec/template/spec/containers/0/volumeMounts/-, value: {name: destino, mountPath: /destino}}

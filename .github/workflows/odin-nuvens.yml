@@ -1,0 +1,137 @@
+name: ODIN nuvens
+# Teste de sete dias no Google (GKE) e na AWS (EKS). Sem chaves guardadas: as nuvens confiam só neste arquivo, na main.
+# Fora do teste, as execuções agendadas terminam em segundos sem entrar em nenhuma nuvem.
+on:
+  workflow_dispatch:
+    inputs:
+      acao:
+        description: O que fazer
+        type: choice
+        default: automatica
+        options: [automatica, implantar, diario, pausar, religar, encerrar, conferir]
+  schedule:
+    - cron: "38 */3 * * *"
+permissions: {contents: read}
+concurrency: {group: odin-nuvens, cancel-in-progress: false}
+env:
+  SAIDA: /tmp/evidencias
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  decidir:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {contents: read, issues: read}
+    outputs:
+      acao: ${{ steps.d.outputs.acao }}
+      google_ligado: ${{ steps.d.outputs.google_ligado }}
+      retrato: ${{ steps.d.outputs.retrato }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - id: d
+        env: {ODIN_ACAO: "${{ inputs.acao }}"}
+        run: python3 infra/odin/nuvens/relatorio.py decidir
+
+  operar:
+    needs: decidir
+    if: needs.decidir.outputs.acao != 'nada'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 175
+    permissions: {contents: read, id-token: write, issues: write, actions: read}
+    env:
+      ACAO: ${{ needs.decidir.outputs.acao }}
+      GOOGLE_LIGADO: ${{ needs.decidir.outputs.google_ligado }}
+      RETRATO: ${{ needs.decidir.outputs.retrato }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with: {fetch-depth: 0}
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          role-to-assume: arn:aws:iam::000185047928:role/odin-infra-02-github
+          role-duration-seconds: 7200
+          aws-region: us-east-1
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: projects/631798606703/locations/global/workloadIdentityPools/odin-github/providers/github
+          service_account: odin-infra-02-github@hubstry-app.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+        with: {install_components: gke-gcloud-auth-plugin}
+      - run: mkdir -p "$SAIDA"
+
+      - name: Registrar o teste
+        if: env.ACAO == 'implantar'
+        run: |
+          ODIN_PRAZO=$(aws cloudformation describe-stacks --stack-name odin-infra-02-base --query "Stacks[0].Parameters[?ParameterKey=='Prazo'].ParameterValue" --output text)
+          export ODIN_PRAZO; python3 infra/odin/nuvens/relatorio.py abrir
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+        if: env.ACAO == 'implantar'
+      - name: Implantar
+        if: env.ACAO == 'implantar'
+        run: |
+          PYTHONPATH=infra/odin python3 -m odin_infra.historico exportar infra/odin/.historico
+          op=infra/odin/nuvens/operar.sh
+          $op aguardar gke; $op aguardar eks
+          $op imagens
+          # Em paralelo porque uma fonte lenta pode levar 20 minutos; a AWS começa depois para não repetir os pedidos juntos.
+          $op implantar gke > /tmp/implantar-gke.log 2>&1 & google=$!
+          sleep 600
+          aws=0; $op implantar eks || aws=1
+          wait "$google" || { cat /tmp/implantar-gke.log; echo "::error::implantação no Google falhou"; exit 1; }
+          cat /tmp/implantar-gke.log; [ "$aws" = 0 ]
+          $op cruzar gke eks; $op cruzar eks gke
+          $op evidencias gke; $op evidencias eks
+          python3 infra/odin/nuvens/relatorio.py publicar implantado "$SAIDA"
+
+      - name: Relatório do dia
+        if: env.ACAO == 'diario'
+        run: |
+          [ "$GOOGLE_LIGADO" != true ] || infra/odin/nuvens/operar.sh evidencias gke || ODIN_AVISO="**Atenção: o cluster do Google não respondeu.**"
+          infra/odin/nuvens/operar.sh evidencias eks || ODIN_AVISO="${ODIN_AVISO:-} **Atenção: o cluster da AWS não respondeu.**"
+          export ODIN_AVISO; python3 infra/odin/nuvens/relatorio.py publicar diario "$SAIDA"
+
+      - name: Desligar o Google por um dia
+        if: env.ACAO == 'pausar'
+        run: |
+          # Sem um backup do Google feito agora e restaurado na AWS, o desligamento não acontece.
+          infra/odin/nuvens/operar.sh cruzar gke eks
+          infra/odin/nuvens/operar.sh pausar
+          infra/odin/nuvens/operar.sh evidencias eks
+          python3 infra/odin/nuvens/relatorio.py publicar pausado "$SAIDA"
+      - name: Religar o Google
+        if: env.ACAO == 'religar'
+        run: |
+          infra/odin/nuvens/operar.sh religar "$RETRATO"
+          infra/odin/nuvens/operar.sh evidencias gke; infra/odin/nuvens/operar.sh evidencias eks
+          python3 infra/odin/nuvens/relatorio.py publicar religado "$SAIDA"
+
+      - name: Evidências finais
+        if: env.ACAO == 'encerrar'
+        continue-on-error: true
+        timeout-minutes: 75
+        run: |
+          op=infra/odin/nuvens/operar.sh; erro=0
+          $op evidencias gke || erro=1; $op evidencias eks || erro=1
+          $op cruzar gke eks || erro=1; $op cruzar eks gke || erro=1
+          exit $erro
+      - name: Apagar as duas nuvens
+        if: always() && env.ACAO == 'encerrar'
+        run: infra/odin/nuvens/operar.sh desligar
+      - name: Conferir a limpeza
+        if: always() && (env.ACAO == 'encerrar' || env.ACAO == 'conferir')
+        run: infra/odin/nuvens/operar.sh conferir-limpeza
+      - name: Relatório final
+        if: always() && env.ACAO == 'encerrar'
+        run: |
+          grep -qs '^Nenhum' "$SAIDA/limpeza.txt" || export ODIN_AVISO="**Atenção: a limpeza não foi confirmada nesta execução.**"
+          python3 infra/odin/nuvens/relatorio.py publicar encerrado "$SAIDA"
+      - name: Conferência final
+        if: env.ACAO == 'conferir'
+        run: python3 infra/odin/nuvens/relatorio.py publicar conferido "$SAIDA"
+
+      - name: Resumo
+        if: always()
+        run: cat "$SAIDA"/relatorio-*.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        if: always()
+        with: {name: "odin-nuvens-${{ env.ACAO }}-${{ github.run_id }}", path: /tmp/evidencias, if-no-files-found: ignore, retention-days: 90}
