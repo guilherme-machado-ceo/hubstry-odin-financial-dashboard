@@ -87,20 +87,25 @@ def _ultimas(execucoes: list[dict]) -> dict[str, dict]:
     return {e["coletor"]: e for e in sorted(execucoes, key=lambda e: e["inicio"])}
 
 
+def _tabela(ultimas: dict[str, dict], ausentes: list[str]) -> list[str]:
+    linhas = [f"| {n} | {e['status']} | {e['segundos']} |" for n, e in sorted(ultimas.items())]
+    return ["| Coletor | Resultado | Segundos |", "|---|---|---:|", *linhas, *(f"| {n} | sem registro | |" for n in ausentes)]
+
+
+def _falhas(ruins: list[dict]) -> list[str]:
+    if not ruins:
+        return []
+    titulo = ["", "### Falhas", "| Coletor | Fonte responsável | Item | Situação | Detalhe |", "|---|---|---|---|---|"]
+    return titulo + [linha for e in ruins for linha in _linhas_de_falha(e)]
+
+
 def relatar(execucoes: list[dict]) -> tuple[str, bool]:
     """Só aprova com os seis coletores presentes e o último estado de cada um em APROVADOS. O resto é falha."""
     ultimas = _ultimas(execucoes)
     ausentes = [c for c in COLETORES if c not in ultimas]
     ruins = [e for e in ultimas.values() if e["status"] not in APROVADOS]
-    linhas = ["| Coletor | Resultado | Segundos |", "|---|---|---:|"]
-    linhas += [f"| {n} | {e['status']} | {e['segundos']} |" for n, e in sorted(ultimas.items())]
-    linhas += [f"| {n} | sem registro | |" for n in ausentes]
-    if ruins:
-        linhas += ["", "### Falhas", "| Coletor | Fonte responsável | Item | Situação | Detalhe |", "|---|---|---|---|---|"]
-        linhas += [linha for e in ruins for linha in _linhas_de_falha(e)]
-    if ausentes:
-        linhas += ["", f"**Evidência incompleta:** sem registro de {', '.join(ausentes)}."]
-    return "\n".join(linhas) + "\n", bool(ruins or ausentes)
+    aviso = ["", f"**Evidência incompleta:** sem registro de {', '.join(ausentes)}."] if ausentes else []
+    return "\n".join(_tabela(ultimas, ausentes) + _falhas(ruins) + aviso) + "\n", bool(ruins or ausentes)
 
 
 def _relatar_arquivo(entrada: Path) -> tuple[str, bool]:
