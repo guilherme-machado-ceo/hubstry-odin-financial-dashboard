@@ -38,6 +38,7 @@ export interface RwaData {
 }
 
 // ── Fallbacks (snapshot real de 2026-07-19, DefiLlama) ─────────────
+export const FALLBACK_DATE = "2026-07-19";
 export const FALLBACK_CRYPTO: CryptoAsset[] = [
   { id: "bitcoin", name: "Bitcoin", symbol: "BTC", priceUsd: 64481.2 },
   { id: "ethereum", name: "Ethereum", symbol: "ETH", priceUsd: 1871.91 },

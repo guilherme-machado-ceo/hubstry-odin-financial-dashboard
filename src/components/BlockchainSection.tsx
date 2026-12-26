@@ -10,6 +10,7 @@ import { t, getLocale } from "@/i18n";
 import ExportButton from "./ExportButton";
 import { Share2, Radio, Bitcoin, Coins, Layers, Leaf } from "lucide-react";
 import { useBlockchainData } from "@/lib/useBlockchainData";
+import { exportWhenSettled } from "@/lib/dataOrigin";
 import BlockchainProvenance from "./BlockchainProvenance";
 import TokenizedCarbon from "./TokenizedCarbon";
 
@@ -36,7 +37,7 @@ export default function BlockchainSection({ onSourceClick, onEmbedClick }: Props
   const btc = crypto.find((a) => a.symbol === "BTC");
   const eth = crypto.find((a) => a.symbol === "ETH");
   const stablesChart = [...stables.assets].sort((a, b) => b.mcapUsd - a.mcapUsd).slice(0, 8);
-  const jsonData = { crypto, stablecoins: stables, rwa: rwaData, provenance: origins };
+  const jsonData = exportWhenSettled({ crypto, stablecoins: stables, rwa: rwaData }, origins);
 
   return (
     <section id="blockchain" className="border-b border-[#1a1a1a] bg-[#050505]">

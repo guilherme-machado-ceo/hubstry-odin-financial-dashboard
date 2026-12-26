@@ -1,9 +1,9 @@
 import { t, getLocale } from "@/i18n";
-import { formatUpdatedAt, type SnapshotResult } from "@/lib/api";
+import { formatUpdatedAt } from "@/lib/api";
+import type { DataOrigin } from "@/lib/dataOrigin";
 import type { TokenizedCarbonProtocol } from "@/lib/tokenizedCarbon";
 
-type Origin = Pick<SnapshotResult<unknown>, "origin" | "freshness" | "updatedAt">;
-interface Props { rows: TokenizedCarbonProtocol[]; origin?: Origin; format: (v: number) => string; }
+interface Props { rows: TokenizedCarbonProtocol[]; origin: DataOrigin; format: (v: number) => string; }
 
 function Note({ text }: { text: string }) {
   return <p role="status" className="text-[10px] font-mono text-[#FF8C00] mb-2">{text}</p>;
@@ -16,7 +16,7 @@ function Value({ row, format }: { row: TokenizedCarbonProtocol; format: (v: numb
 
 /** Valor, zero, ausência de valor, coleta atrasada e falha de leitura são estados diferentes. */
 export default function TokenizedCarbon({ rows, origin, format }: Props) {
-  if (!origin) return null; // leitura em andamento
+  if (origin.loading) return null; // leitura em andamento
   if (origin.origin === "fallback") return <Note text={t("blockchain.tokenLoadFailed")} />;
   return (
     <>

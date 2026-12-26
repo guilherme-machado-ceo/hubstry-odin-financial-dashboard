@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { fetchSnapshot, fetchJson, type SnapshotResult } from "@/lib/api";
-import { FALLBACK_CRYPTO, FALLBACK_STABLECOINS, FALLBACK_RWA } from "@/data/blockchainData";
+import { FALLBACK_DATE, FALLBACK_CRYPTO, FALLBACK_STABLECOINS, FALLBACK_RWA } from "@/data/blockchainData";
 import type { CryptoAsset, StablecoinData, RwaData, MempoolFees } from "@/data/blockchainData";
+import { pendingOrigin, settledOrigin, type DataOrigin } from "@/lib/dataOrigin";
 import { onlyCarbonProtocols } from "@/lib/tokenizedCarbon";
 import { validCrypto, validStables, validRwa } from "@/lib/snapshotValidators";
 
@@ -11,8 +12,10 @@ export function useBlockchainData() {
   const [rwaData, setRwaData] = useState<RwaData>(FALLBACK_RWA);
   const [fees, setFees] = useState<MempoolFees | null>(null);
   const [blockHeight, setBlockHeight] = useState<number | null>(null);
-  const [origins, setOrigins] = useState<Record<string, Pick<SnapshotResult<unknown>, "origin" | "freshness" | "updatedAt">>>({});
-  const record = (key: string, res: SnapshotResult<unknown>) => setOrigins(prev => ({ ...prev, [key]: { origin: res.origin, freshness: res.freshness, updatedAt: res.updatedAt } }));
+  const [origins, setOrigins] = useState<Record<string, DataOrigin>>({
+    crypto: pendingOrigin(FALLBACK_DATE), stablecoins: pendingOrigin(FALLBACK_DATE), RWA: pendingOrigin(FALLBACK_DATE),
+  });
+  const record = (key: string, res: SnapshotResult<unknown>) => setOrigins(prev => ({ ...prev, [key]: settledOrigin(res, FALLBACK_DATE) }));
 
   useEffect(() => {
     // Snapshots diários (DefiLlama via GitHub Actions)

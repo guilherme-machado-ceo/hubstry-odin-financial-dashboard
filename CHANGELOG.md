@@ -11,6 +11,11 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
   (KlimaDAO). A tela e a exportação também descartam os dois de arquivos antigos.
 - Zero, ausência de valor, protocolo fora da lista, coleta atrasada e falha de
   leitura passam a ser estados distintos, com aviso em PT/EN.
+- A exportação JSON da seção só é liberada depois que cripto, stablecoins e RWA
+  terminam de carregar. Valores de reserva levam a data de referência
+  (19/07/2026) no selo e no arquivo.
+- O validador confere `id`, `slug`, `status` e duplicidade, e segue aceitando os
+  arquivos históricos.
 
 ### Adicionado
 - `scripts/test-tokenized-carbon.mjs` no `data-checks.yml`.

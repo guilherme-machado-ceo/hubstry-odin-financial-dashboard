@@ -31,7 +31,9 @@ function readTvl(raw: unknown, name: string): number | null {
 /** Monta as linhas a partir da resposta da API. Zero é valor; ausência nunca vira zero. */
 export function selectTokenizedCarbon(protocols: LlamaProtocol[]): TokenizedCarbonProtocol[] {
   return CARBON_PROTOCOLS.map(({ id, slug, name }) => {
-    const found = protocols.find((p) => String(p.id) === id);
+    const matches = protocols.filter((p) => String(p.id) === id);
+    if (matches.length > 1) throw new Error(`id ${id} duplicado na resposta`);
+    const found = matches[0];
     if (!found) return { id, slug, name, tvlUsd: null, category: null, status: "not_listed" };
     if (found.slug !== slug) throw new Error(`id ${id} não corresponde mais a ${slug}`);
     const tvlUsd = readTvl(found.tvl, name);
