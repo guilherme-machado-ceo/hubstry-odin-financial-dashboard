@@ -62,7 +62,7 @@ function satelliteId(source: RawSource): SatelliteId {
 
 export function parseAgro(json: unknown): AgroView {
   const raw = json as AgroSnapshot;
-  if (!raw?.lspa || !raw.ndvi || raw.lspa.length + raw.ndvi.length === 0) throw new Error("snapshot vazio");
+  if (![raw?.lspa, raw?.ndvi].some((rows) => rows?.length)) throw new Error("snapshot vazio");
   const compositeDates = [...new Set(raw.ndvi.flatMap((p) => p.compositeDate ?? []))].sort();
   return {
     harvest: { ...sourceView(raw, "lspa"), products: raw.lspa.filter((p) => p.latestTonnes !== null) },
