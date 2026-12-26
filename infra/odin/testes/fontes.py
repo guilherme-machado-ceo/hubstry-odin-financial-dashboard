@@ -27,19 +27,25 @@ def _instante(texto: str) -> datetime:
     return datetime.fromisoformat(texto.replace("Z", "+00:00"))
 
 
-def _registro_completo(r: dict) -> bool:
-    return set(r) == CAMPOS and r["url"].startswith("https://") and r["http"] == 200 and bool(_instante(r["coletado_em"]))
+def _registro_completo(pasta: Path, r: dict) -> bool:
+    return set(r) == CAMPOS and all((r["url"].startswith("https://"), r["http"] == 200, _instante(r["coletado_em"])))
+
+
+def _conteudo_confere(pasta: Path, r: dict) -> bool:
+    corpo = pasta / r["arquivo"]
+    return corpo.exists() and hashlib.sha256(corpo.read_bytes()).hexdigest() == r["sha256"]
+
+
+def _recorte_declarado(pasta: Path, r: dict) -> bool:
+    return r["recorte"] is not None or r["sha256"] == r["sha256_original"]
+
+
+# Na ordem: a primeira regra violada é a que aparece no erro.
+REGRAS = (("registro incompleto", _registro_completo), ("conteúdo não confere", _conteudo_confere), ("alterado sem declarar recorte", _recorte_declarado))
 
 
 def _problema(pasta: Path, r: dict) -> str | None:
-    if not _registro_completo(r):
-        return f"registro incompleto: {r.get('url')}"
-    corpo = pasta / r["arquivo"]
-    if not corpo.exists() or hashlib.sha256(corpo.read_bytes()).hexdigest() != r["sha256"]:
-        return f"conteúdo não confere: {r['url']}"
-    if r["recorte"] is None and r["sha256"] != r["sha256_original"]:
-        return f"alterado sem declarar recorte: {r['url']}"
-    return None
+    return next((f"{motivo}: {r.get('url')}" for motivo, cumpre in REGRAS if not cumpre(pasta, r)), None)
 
 
 def conferir_gravacoes(pasta: Path) -> list[str]:
@@ -53,16 +59,24 @@ def conferir_gravacoes(pasta: Path) -> list[str]:
     return erros + [f"arquivo fora do manifesto: {p.name}" for p in pasta.glob("*.txt") if p.name not in citados]
 
 
+def _servidores(linha: str) -> set[str]:
+    return {urlsplit(u).hostname or "" for u in ENDERECO.findall(linha)} | set(SERVIDOR.findall(linha))
+
+
 def fontes_da_falha(execucao: dict) -> list[str]:
     """Servidores citados nas linhas de falha do log e nos itens que falharam."""
-    achados = {NOMES[i["item"]] for i in execucao["itens"] if i["item"] in NOMES}
-    for linha in filter(LINHA_DE_FALHA.search, (execucao.get("log") or "").splitlines()):
-        achados |= {urlsplit(u).hostname or "" for u in ENDERECO.findall(linha)} | set(SERVIDOR.findall(linha))
+    linhas = filter(LINHA_DE_FALHA.search, (execucao.get("log") or "").splitlines())
+    achados = {NOMES.get(i["item"], "") for i in execucao["itens"]}.union(*map(_servidores, linhas))
     return sorted(achados - {""}) or ["não identificada no log"]
 
 
 def _celula(texto: str) -> str:
     return re.sub(r"[|\r\n`<>@]", " ", texto or "").strip()[:160]
+
+
+def _linhas_de_falha(e: dict) -> list[str]:
+    fontes = ", ".join(fontes_da_falha(e))
+    return [f"| {e['coletor']} | {fontes} | {_celula(i['item'])} | {i['status']} | {_celula(i['detalhe'])} |" for i in e["itens"]]
 
 
 def relatar(execucoes: list[dict]) -> tuple[str, bool]:
@@ -72,22 +86,31 @@ def relatar(execucoes: list[dict]) -> tuple[str, bool]:
     linhas = ["| Coletor | Resultado | Segundos |", "|---|---|---:|", *(f"| {n} | {e['status']} | {e['segundos']} |" for n, e in sorted(ultimas.items()))]
     if ruins:
         linhas += ["", "### Falhas", "| Coletor | Fonte responsável | Item | Situação | Detalhe |", "|---|---|---|---|---|"]
-        linhas += [f"| {e['coletor']} | {', '.join(fontes_da_falha(e))} | {_celula(i['item'])} | {i['status']} | {_celula(i['detalhe'])} |" for e in ruins for i in e["itens"]]
+        linhas += [linha for e in ruins for linha in _linhas_de_falha(e)]
     return "\n".join(linhas) + "\n", bool(ruins)
 
 
-def main(args: list[str]) -> int:
-    if args[:1] == ["conferir-gravacoes"]:
-        erros = conferir_gravacoes(Path(args[1]))
-        print("\n".join(f"::error::{e}" for e in erros) or "Gravações conferidas: origem, data e SHA-256.")
-        return bool(erros)
-    texto, falhou = relatar(json.loads(Path(args[1]).read_text(encoding="utf-8")) or [])
-    Path(args[2]).write_text(texto, encoding="utf-8")
+def _comando_conferir(pasta: str) -> int:
+    erros = conferir_gravacoes(Path(pasta))
+    print("\n".join(f"::error::{e}" for e in erros) or "Gravações conferidas: origem, data e SHA-256.")
+    return bool(erros)
+
+
+def _comando_relatar(entrada: str, destino: str) -> int:
+    texto, falhou = relatar(json.loads(Path(entrada).read_text(encoding="utf-8")) or [])
+    Path(destino).write_text(texto, encoding="utf-8")
     print(texto)
     if saida := os.environ.get("GITHUB_OUTPUT"):
         with open(saida, "a", encoding="utf-8") as f:
             f.write(f"falhou={str(falhou).lower()}\n")
     return 0
+
+
+COMANDOS = {"conferir-gravacoes": _comando_conferir, "relatar": _comando_relatar}
+
+
+def main(args: list[str]) -> int:
+    return COMANDOS[args[0]](*args[1:])
 
 
 if __name__ == "__main__":
