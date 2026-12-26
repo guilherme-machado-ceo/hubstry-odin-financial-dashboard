@@ -1,20 +1,27 @@
 name: ODIN Infra (PostgreSQL e Kubernetes de teste)
 
 # Só testes: nenhuma credencial, nenhuma escrita no repositório, nenhuma nuvem.
+# Em PR, usa respostas gravadas e leva poucos minutos. As fontes reais ficam em odin-fontes-reais.yml.
 on:
   pull_request:
     paths:
       - "infra/odin/**"
       - "scripts/**"
+      - "!scripts/test-*.mjs"
+      - "!scripts/**/test_*.py"
+      - "src/lib/**"
       - ".github/workflows/odin-infra.yml"
       - ".github/workflows/odin-nuvens.yml"
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      modo: {type: string, default: gravado}
 
 permissions:
   contents: read
 
 concurrency:
-  group: odin-infra-${{ github.ref }}
+  group: odin-infra-${{ inputs.modo }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -37,7 +44,7 @@ jobs:
 
   kubernetes:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: ${{ inputs.modo == 'real' && 90 || 10 }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -46,9 +53,10 @@ jobs:
         run: PYTHONPATH=infra/odin python3 -m odin_infra.historico exportar infra/odin/.historico
       - name: Construir as imagens
         run: |
-          for alvo in coletor coletor-clima coletor-chuva carga copia; do
-            docker build --progress=plain -f infra/odin/docker/Dockerfile --target "$alvo" -t "odin-$alvo:teste" .
-          done
+          construir() { docker build --progress=plain -f infra/odin/docker/Dockerfile --target "$1" -t "odin-$1:teste" . > "/tmp/build-$1.log" 2>&1 || { cat "/tmp/build-$1.log"; return 1; }; }
+          construir coletor  # a base comum vem primeiro; as demais, em paralelo
+          for alvo in coletor-clima coletor-chuva carga copia; do construir "$alvo" & done
+          for _ in 1 2 3 4; do wait -n; done
           docker images --format '{{.Repository}} {{.Size}}' | grep ^odin-
       - name: Conferir os manifestos das nuvens
         run: |
@@ -67,7 +75,8 @@ jobs:
           kubectl create namespace odin
           for n in gke eks; do kubectl apply --dry-run=server -f "/tmp/$n.yaml"; done
       - name: Prova completa
-        run: SAIDA=/tmp/evidencias infra/odin/testes/kubernetes.sh
+        env: {MODO: "${{ inputs.modo || 'gravado' }}", SAIDA: /tmp/evidencias}
+        run: infra/odin/testes/kubernetes.sh
       - name: Resumo
         if: always()
         run: |

@@ -103,4 +103,11 @@ python -m unittest discover -s infra/odin/testes      # os testes de banco exige
 PYTHONPATH=infra/odin python -m odin_infra.historico exportar infra/odin/.historico
 ```
 
-A prova completa roda no workflow `odin-infra.yml`, em pull request ou por disparo manual.
+A prova roda em dois modos:
+
+- **Em cada pull request** (`odin-infra.yml`): os coletores rodam sem alteração, mas recebem respostas reais gravadas, sem internet. Cada cenário (sucesso, dado igual, falha parcial, tudo fora do ar) precisa deixar no banco o estado exato previsto em `testes/kubernetes.sh`.
+- **Aos sábados ou por disparo manual** (`odin-fontes-reais.yml`): a mesma prova com as fontes de verdade. Se alguma falhar, abre uma issue com a fonte responsável; quando tudo volta, fecha.
+
+As respostas ficam em `testes/gravacao`, com endereço, data e SHA-256 no manifesto. Algumas são recortes: os registros mantidos são idênticos aos originais, e o manifesto traz a regra e o SHA-256 do original. Servem só ao teste. Para refazer: `infra/odin/testes/gravar.sh`.
+
+**Pendente:** o serviço de satélite (modis.ornl.gov) estava fora do ar em 26/12/2026. Os cenários de sucesso do agro entram sozinhos na prova quando a gravação incluir esse serviço.
