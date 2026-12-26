@@ -23,23 +23,34 @@ NOMES = {"crypto-market": "coins.llama.fi", "stablecoins": "stablecoins.llama.fi
          "quotes.brent": "fred.stlouisfed.org", "quotes.wti": "fred.stlouisfed.org", "quotes.ptax": "bcb.gov.br"}
 
 
+def _instante(texto: str) -> datetime:
+    return datetime.fromisoformat(texto.replace("Z", "+00:00"))
+
+
+def _registro_completo(r: dict) -> bool:
+    return set(r) == CAMPOS and r["url"].startswith("https://") and r["http"] == 200 and bool(_instante(r["coletado_em"]))
+
+
+def _problema(pasta: Path, r: dict) -> str | None:
+    if not _registro_completo(r):
+        return f"registro incompleto: {r.get('url')}"
+    corpo = pasta / r["arquivo"]
+    if not corpo.exists() or hashlib.sha256(corpo.read_bytes()).hexdigest() != r["sha256"]:
+        return f"conteúdo não confere: {r['url']}"
+    if r["recorte"] is None and r["sha256"] != r["sha256_original"]:
+        return f"alterado sem declarar recorte: {r['url']}"
+    return None
+
+
 def conferir_gravacoes(pasta: Path) -> list[str]:
     manifesto = json.loads((pasta / "manifesto.json").read_text(encoding="utf-8"))
-    datetime.fromisoformat(manifesto["relogio"].replace("Z", "+00:00"))
-    erros, citados = [], set()
-    for r in manifesto["respostas"]:
-        citados.add(r["arquivo"])
-        if set(r) != CAMPOS or not r["url"].startswith("https://") or r["http"] != 200:
-            erros.append(f"registro incompleto: {r.get('url')}")
-            continue
-        datetime.fromisoformat(r["coletado_em"].replace("Z", "+00:00"))
-        corpo = pasta / r["arquivo"]
-        if not corpo.exists() or hashlib.sha256(corpo.read_bytes()).hexdigest() != r["sha256"]:
-            erros.append(f"conteúdo não confere: {r['url']}")
-        if r["recorte"] is None and r["sha256"] != r["sha256_original"]:
-            erros.append(f"alterado sem declarar recorte: {r['url']}")
-    erros += [f"arquivo fora do manifesto: {p.name}" for p in pasta.glob("*.txt") if p.name not in citados]
-    return erros if citados else ["nenhuma resposta gravada"]
+    _instante(manifesto["relogio"])
+    respostas = manifesto["respostas"]
+    if not respostas:
+        return ["nenhuma resposta gravada"]
+    citados = {r["arquivo"] for r in respostas}
+    erros = [e for r in respostas if (e := _problema(pasta, r))]
+    return erros + [f"arquivo fora do manifesto: {p.name}" for p in pasta.glob("*.txt") if p.name not in citados]
 
 
 def fontes_da_falha(execucao: dict) -> list[str]:

@@ -29,7 +29,9 @@ coletas_gravadas() {
   # Os seis coletores, no banco com histórico: dois com respostas gravadas, quatro sem internet.
   for n in diario agro mercados previsao oceano chuva; do cenario "teste-$n" "$n" odin; done
   terminar teste-diario teste-agro teste-mercados teste-previsao teste-oceano teste-chuva
-  for n in mercados previsao oceano chuva; do exigir "$n sem internet" "falha 1" "$(estado odin "$n" | cut -d'|' -f1 | xargs)"; done
+  for n in mercados:open-markets previsao:aifs-forecast oceano:enso-oisst chuva:rainfall-rj; do
+    exigir "${n%:*} sem internet" "falha 1, ${n#*:}=fonte_indisponivel" "$(estado odin "${n%:*}" | cut -d'|' -f1 | xargs), $(estado odin "${n%:*}" | grep -oE "${n#*:}=[a-z_]+")"
+  done
 
   # Daqui em diante, banco vazio: cada cenário tem um único resultado certo.
   cenario d1 diario "$CENARIOS"; terminar d1

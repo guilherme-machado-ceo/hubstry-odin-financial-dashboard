@@ -53,9 +53,10 @@ jobs:
         run: PYTHONPATH=infra/odin python3 -m odin_infra.historico exportar infra/odin/.historico
       - name: Construir as imagens
         run: |
-          for alvo in coletor coletor-clima coletor-chuva carga copia; do
-            docker build --progress=plain -f infra/odin/docker/Dockerfile --target "$alvo" -t "odin-$alvo:teste" .
-          done
+          construir() { docker build --progress=plain -f infra/odin/docker/Dockerfile --target "$1" -t "odin-$1:teste" . > "/tmp/build-$1.log" 2>&1 || { cat "/tmp/build-$1.log"; return 1; }; }
+          construir coletor  # a base comum vem primeiro; as demais, em paralelo
+          for alvo in coletor-clima coletor-chuva carga copia; do construir "$alvo" & done
+          for _ in 1 2 3 4; do wait -n; done
           docker images --format '{{.Repository}} {{.Size}}' | grep ^odin-
       - name: Conferir os manifestos das nuvens
         run: |

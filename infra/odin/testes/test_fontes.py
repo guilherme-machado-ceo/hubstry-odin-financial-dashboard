@@ -12,8 +12,8 @@ import fontes  # noqa: E402
 GRAVACAO = Path(__file__).resolve().parent / "gravacao"
 
 
-def execucao(coletor, status, itens=(), log="", inicio="2026-12-26T10:00:00Z"):
-    return {"coletor": coletor, "status": status, "inicio": inicio, "segundos": 1, "log": log,
+def execucao(coletor, status, itens=(), log=""):
+    return {"coletor": coletor, "status": status, "inicio": "2026-12-26T10:00:00Z", "segundos": 1, "log": log,
             "itens": [{"item": i, "status": "fonte_indisponivel", "detalhe": d} for i, d in itens]}
 
 
@@ -67,7 +67,7 @@ class Relatorio(unittest.TestCase):
 
     def test_tentativa_recuperada_nao_alerta(self):
         antes = execucao("diario", "falha_parcial", [("stablecoins", "HTTP 503")])
-        depois = execucao("diario", "sucesso", inicio="2026-12-26T10:05:00Z")
+        depois = execucao("diario", "sucesso") | {"inicio": "2026-12-26T10:05:00Z"}
         self.assertFalse(fontes.relatar([depois, antes])[1])
 
     def test_texto_da_fonte_nao_quebra_a_tabela_nem_menciona_pessoas(self):
