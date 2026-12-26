@@ -59,7 +59,7 @@ export const countryDebtData: CountryDebt[] = [
 ];
 
 export const inflectionPoints: InflectionPoint[] = [
-  { year: 2026, event: "Brazil Panda Bond (sovereign) up to CNY 5B — not yet issued", eventPt: "Panda Bond soberano do Brasil até CNY 5B — ainda não emitido", value: "Letter of Intent to NAFMII (Jun/2026)", source: "Reuters / Min. Fazenda", isEstimated: false },
+  { year: 2026, event: "Brazil sovereign Panda Bond — debut issuance", eventPt: "Panda Bond soberano do Brasil — emissão de estreia", value: "CNY 4.5B (10/12/2026)", source: "Tesouro Nacional", isEstimated: false },
   { year: 2024, event: "CIPS throughput", eventPt: "Throughput CIPS", value: "¥ 175 tri (2024)", source: "CIPS / PBOC", isEstimated: false, sourceId: "cips" },
   { year: 2026, event: "NDB LC target 30%", eventPt: "Meta LC do NDB 30%", value: "30% (2022–2026)", source: "NDB General Strategy 2022-2026", isEstimated: false, sourceId: "ndb" },
   { year: 2025, event: "PBOC↔BCB swap line", eventPt: "Swap PBOC↔BCB", value: "R$ 157bi / ¥ 190bi", source: "gov.cn / BCB (13/05/2025)", isEstimated: false, sourceId: "gov-cn-swap" },

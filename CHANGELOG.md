@@ -3,25 +3,23 @@
 Todas as mudanças notáveis deste projeto são documentadas neste arquivo.
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
-## [Correção factual · Panda Bond soberano do Brasil] — 2026-12-09
+## [Correção factual · Panda Bond soberano do Brasil] — 2026-12-26
 
-Correção factual P1, com GO técnico da revisão independente (Luna) e
-autorização do founder. Alinha o dashboard à Ed. 019 do ODIN News.
+Atualiza o painel com o resultado oficial da emissão (Tesouro Nacional,
+10/12/2026, via Agência Gov). Substitui a versão de 09/12 deste PR, que
+tratava a oferta como anunciada e não executada.
 
 ### Corrigido
-- Banner de contexto (`goldOilData.contextBanner`): passa da carta de
-  intenções de junho para o anúncio oficial de 08/12/2026, com a manchete
-  aprovada em PT/EN ("Brasil anuncia estreia em Panda Bonds, com oferta de até
-  RMB 5 bilhões"), status anunciado e não executado, e fonte do Ministério da
-  Fazenda.
-- `i18n` (`banner.*`): remove o texto legado e incorreto "CNY 6 bilhões ·
-  junho de 2025", que não era exibido pelo banner, mas contradizia os fatos.
+- Banner, `i18n` (`banner.*`), pontos de inflexão e camada "Brasil em foco":
+  RMB 4,5 bilhões emitidos (3 anos, 2,60% a.a.; 5 anos, 2,99% a.a.).
+- Textos que ainda diziam "não emitido" ou "marca a ser superada pelo Brasil",
+  e o legado "CNY 6 bilhões · junho de 2025".
 
 ### Adicionado
-- PandaBondTracker: evento de 08/12/2026 (`planned`): tranches de 3 e 5
-  anos, bookbuilding em 10/12, liquidação em 17/12, rating AAA na escala local
-  chinesa e link para a Ed. 019. O evento de 25/06 (carta de intenções) fica
-  preservado como registro histórico.
+- PandaBondTracker: evento de 10/12/2026 (`issued`) com volume, cupom e
+  vencimento por série, e link para a Ed. 019.
+- Status `historic` para a carta de 25/06, a entrevista de 05/08 e o anúncio
+  de 08/12, preservados como registro.
 - `scripts/test-panda-ed019.mjs` no `data-checks.yml`.
 
 ## [CL-01 · Chuva por estação no RJ (experimental)] — 2026-12-09

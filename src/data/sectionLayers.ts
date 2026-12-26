@@ -88,6 +88,7 @@ const goldLast = lastOf(goldReserves);
 const swapLine = inflectionPoints.find((p) => p.event.startsWith("PBOC↔BCB"));
 const pandaSorted = [...PANDA_BOND_EVENTS].sort((a, b) => b.date.localeCompare(a.date));
 const pandaLatestIssued = pandaSorted.find((e) => e.status === "issued");
+const pandaBrazilIssued = pandaSorted.find((e) => e.status === "issued" && e.issuer.startsWith("Brasil") && e.tranches);
 const pandaBrazilPlanned = pandaSorted.find((e) => e.status === "planned" && e.issuer.startsWith("Brasil") && e.amountCnyBn != null);
 // Uma fonte por URL (duas notas do NDB têm o mesmo nome e links diferentes).
 // Entram as fontes dos eventos citados no bloco: os 3 mais recentes e o
@@ -240,6 +241,13 @@ export const SECTION_LAYERS: SectionLayerSpec[] = [
         sourceId: pandaSourceId(pandaLatestIssued),
         ...V("direct"),
       }] : []),
+      ...(pandaBrazilIssued?.tranches ?? []).map((x) => ({
+        labelPt: `Brasil · Panda Bond de ${x.tenorYears} anos (cupom anual)`,
+        labelEn: `Brazil · ${x.tenorYears}-year Panda Bond (annual coupon)`,
+        ...val((n, l) => `${n(x.couponPct)}% · ¥${n(x.amountCnyBn)}${l === "pt" ? " bi" : " bn"}`),
+        sourceId: pandaSourceId(pandaBrazilIssued!),
+        ...V("direct"),
+      })),
       ...(pandaBrazilPlanned ? [{
         labelPt: "Panda Bond soberano do Brasil (anunciado, não emitido)",
         labelEn: "Brazil sovereign Panda Bond (announced, not issued)",
@@ -251,11 +259,11 @@ export const SECTION_LAYERS: SectionLayerSpec[] = [
     ],
     events: pandaSorted.slice(0, 3).map((e) => ({ date: e.date, labelPt: e.titlePt, labelEn: e.titleEn, sourceLabel: e.source })),
     watch: {
-      signalPt: "Registro ou emissão do Panda Bond soberano do Brasil",
-      signalEn: "Registration or issuance of Brazil's sovereign Panda Bond",
-      whyPt: "Converte o anúncio em operação e define valor, prazo e custo efetivos.",
-      whyEn: "Turns the announcement into a transaction and sets the actual size, tenor and cost.",
-      sourceId: pandaBrazilPlanned ? pandaSourceId(pandaBrazilPlanned) : pandaSources[0].id,
+      signalPt: "Nova emissão soberana ou primeira emissão corporativa brasileira após a estreia",
+      signalEn: "New sovereign issuance or first Brazilian corporate issuance after the debut",
+      whyPt: "Mostra se a emissão soberana passa a servir de referência de preço para empresas brasileiras.",
+      whyEn: "Shows whether the sovereign issuance becomes a pricing reference for Brazilian companies.",
+      sourceId: pandaSourceId(pandaBrazilIssued ?? pandaBrazilPlanned ?? pandaSorted[0]),
     },
     legal: LEGAL_NA,
     scope: "global",

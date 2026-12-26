@@ -1,12 +1,13 @@
 import { PANDA_BOND_EVENTS, PANDA_MARKET_STATS, type PandaStatus } from "@/data/pandaBondsData";
 import { useEffect, useState } from "react";
 import { t, getLocale, subscribe } from "@/i18n";
-import { ExternalLink, CheckCircle2, CalendarClock, Radar, type LucideIcon } from "lucide-react";
+import { ExternalLink, CheckCircle2, CalendarClock, History, Radar, type LucideIcon } from "lucide-react";
 
 const STATUS_META: Record<PandaStatus, { color: string; labelKey: string; Icon: LucideIcon }> = {
   issued: { color: "#00FF88", labelKey: "panda.statusIssued", Icon: CheckCircle2 },
   planned: { color: "#00FFFF", labelKey: "panda.statusPlanned", Icon: CalendarClock },
   watch: { color: "#FF8C00", labelKey: "panda.statusWatch", Icon: Radar },
+  historic: { color: "#888888", labelKey: "panda.statusHistoric", Icon: History },
 };
 
 function fmtDate(iso: string, locale: string): string {
