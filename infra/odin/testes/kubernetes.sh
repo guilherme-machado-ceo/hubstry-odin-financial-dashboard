@@ -18,49 +18,52 @@ echo "== 2. Histórico do Git"
 carregar_historico "$SAIDA"
 coletor_sem_privilegios | tee "$SAIDA/privilegios.txt"
 
+REAIS=(diario mercados agro previsao oceano chuva agro-2)
 coletas_reais() {
   local c
-  for c in diario mercados agro previsao oceano chuva agro-2; do coletar_agora "teste-$c" "${c%-2}"; done
+  for c in "${REAIS[@]}"; do marcar "$c"; coletar_agora "$(nome_do_job "$c")" "${c%-2}"; done
 }
 
 coletas_gravadas() {
-  local antes sem_fonte n
+  local antes n
   preparar_gravacoes
   # Os seis coletores, no banco com histórico: dois com respostas gravadas, quatro sem internet.
   for n in diario agro mercados previsao oceano chuva; do cenario "teste-$n" "$n" odin; done
   terminar teste-diario teste-agro teste-mercados teste-previsao teste-oceano teste-chuva
   for n in mercados:open-markets previsao:aifs-forecast oceano:enso-oisst chuva:rainfall-rj; do
-    exigir "${n%:*} sem internet" "falha 1, ${n#*:}=fonte_indisponivel" "$(estado odin "${n%:*}" | cut -d'|' -f1 | xargs), $(estado odin "${n%:*}" | grep -oE "${n#*:}=[a-z_]+")"
+    exigir "${n%:*} sem internet" "Failed | 1 | falha 1 | ${n#*:}=fonte_indisponivel" "$(estado odin "teste-${n%:*}" | sed -E "s/ \| [^|]*\b(${n#*:}=[a-z_]+)[^|]*$/ | \1/")"
   done
 
   # Daqui em diante, banco vazio: cada cenário tem um único resultado certo.
   cenario d1 diario "$CENARIOS"; terminar d1
-  exigir "diario, sucesso" "sucesso 0 | $(todos atualizado)" "$(estado "$CENARIOS" diario)"
+  exigir "diario, sucesso" "Complete | 1 | sucesso 0 | $(todos atualizado)" "$(estado "$CENARIOS" d1)"
   cenario d2 diario "$CENARIOS" "" 60; terminar d2
-  exigir "diario, dado igual" "inalterado 0 | $(todos inalterado)" "$(estado "$CENARIOS" diario)"
+  exigir "diario, dado igual" "Complete | 1 | inalterado 0 | $(todos inalterado)" "$(estado "$CENARIOS" d2)"
+  # Prova da própria conferência: o Job falha antes de registrar e o sucesso anterior do mesmo coletor não pode valer.
+  cenario x1 diario banco_que_nao_existe; terminar x1
+  exigir "falha antes do registro não herda resultado anterior" "Failed | sem registro" "$(estado "$CENARIOS" x1)"
 
   if grep -q modis.ornl.gov infra/odin/testes/gravacao/manifesto.json; then
     cenario a1 agro "$CENARIOS"; terminar a1
-    exigir "agro, sucesso" "sucesso 0 | agro=atualizado" "$(estado "$CENARIOS" agro)"
+    exigir "agro, sucesso" "Complete | 1 | sucesso 0 | agro=atualizado" "$(estado "$CENARIOS" a1)"
     cenario a2 agro "$CENARIOS" "" 60; terminar a2
-    exigir "agro, dado igual" "inalterado 0 | agro=inalterado" "$(estado "$CENARIOS" agro)"
+    exigir "agro, dado igual" "Complete | 1 | inalterado 0 | agro=inalterado" "$(estado "$CENARIOS" a2)"
   else
     echo "PENDENTE agro, sucesso e dado igual: o serviço de satélite estava fora do ar na gravação. Refazer com gravar.sh."
     echo "::warning::Cenários de sucesso do agro pendentes: sem resposta gravada do satélite."
   fi
 
   cenario d3 diario "$CENARIOS" stablecoins.llama.fi 120; terminar d3
-  exigir "diario, uma fonte fora do ar" "falha_parcial 2 | $(todos inalterado | sed 's/stablecoins=inalterado/stablecoins=fonte_indisponivel/')" "$(estado "$CENARIOS" diario)"
+  exigir "diario, uma fonte fora do ar" "Failed | 1 | falha_parcial 2 | $(todos inalterado | sed 's/stablecoins=inalterado/stablecoins=fonte_indisponivel/')" "$(estado "$CENARIOS" d3)"
 
-  antes=$(dados); sem_fonte=$(BANCO=$CENARIOS SQL -tAc "SELECT count(*) FROM odin.execucao WHERE coletor='agro'")
+  antes=$(dados)
   cenario d4 diario "$CENARIOS" "*" 180; cenario a4 agro "$CENARIOS" "*" 180 1; terminar d4 a4
-  exigir "diario, tudo fora do ar" "falha 1" "$(estado "$CENARIOS" diario | cut -d'|' -f1 | xargs)"
-  exigir "diario, nenhuma fonte aproveitada" 0 "$(estado "$CENARIOS" diario | grep -cE '=(atualizado|inalterado)' || true)"
-  exigir "agro, tudo fora do ar" "falha 1 | agro=fonte_indisponivel" "$(estado "$CENARIOS" agro)"
-  exigir "agro, nova tentativa do Kubernetes" 2 "$(($(BANCO=$CENARIOS SQL -tAc "SELECT count(*) FROM odin.execucao WHERE coletor='agro'") - sem_fonte))"
+  exigir "diario, tudo fora do ar" "Failed | 1 | falha 1" "$(estado "$CENARIOS" d4 | cut -d'|' -f1-3 | xargs)"
+  exigir "diario, nenhuma fonte aproveitada" 0 "$(estado "$CENARIOS" d4 | grep -cE '=(atualizado|inalterado)' || true)"
+  exigir "agro, tudo fora do ar, com nova tentativa do Kubernetes" "Failed | 2 | falha 1 | agro=fonte_indisponivel" "$(estado "$CENARIOS" a4)"
   # Hoje a falha do satélite bloqueia também a safra do IBGE. Separar as duas é decisão de outro PR.
   cenario a5 agro "$CENARIOS" modis.ornl.gov 240; terminar a5
-  exigir "agro, só o satélite fora do ar" "falha 1 | agro=fonte_indisponivel" "$(estado "$CENARIOS" agro)"
+  exigir "agro, só o satélite fora do ar" "Failed | 1 | falha 1 | agro=fonte_indisponivel" "$(estado "$CENARIOS" a5)"
   exigir "falha não altera os dados" "$antes" "$(dados)"
 }
 
@@ -70,6 +73,9 @@ SQL -c "SELECT coletor, status, codigo_saida, round(extract(epoch FROM fim-inici
 SQL -c "SELECT e.coletor, i.item, i.status, left(i.detalhe, 90) AS detalhe FROM odin.execucao_item i JOIN odin.execucao e ON e.id=i.execucao_id WHERE i.status NOT IN ('atualizado','inalterado') ORDER BY 1,2" | tee "$SAIDA/falhas.txt"
 SQL -tAc "SELECT coalesce(json_agg(x), '[]') FROM (SELECT coletor, inicio, status, round(extract(epoch FROM fim-inicio)) AS segundos, log, (SELECT coalesce(json_agg(json_build_object('item', item, 'status', i.status, 'detalhe', detalhe) ORDER BY item), '[]') FROM odin.execucao_item i WHERE i.execucao_id=e.id AND i.status NOT IN ('atualizado','inalterado')) AS itens FROM odin.execucao e) x" > "$SAIDA/dados/execucoes.json"
 seis_coletores_registrados
+if [ "$MODO" = real ]; then
+  for c in "${REAIS[@]}"; do case "$(registros odin "$c")" in sem*) echo "::error::coleta $c terminou sem registro completo"; exit 1;; esac; done
+fi
 test "$(SQL -tAc "SELECT count(*) FROM odin.execucao WHERE status='em_andamento'")" = 0
 
 echo "== 4. Perda do pod do banco"

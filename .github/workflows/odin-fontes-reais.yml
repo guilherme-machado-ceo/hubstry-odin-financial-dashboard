@@ -56,7 +56,7 @@ jobs:
         run: |
           gh label create odin-fontes --color D93F0B --description "Falha nas fontes reais" 2>/dev/null || true
           n=$(gh issue list --label odin-fontes --state open --json number --jq '.[0].number // empty')
-          if [ "$FALHOU" = true ]; then
-            if [ -n "$n" ]; then gh issue comment "$n" --body-file /tmp/relatorio.md
-            else gh issue create --title "Fontes reais: falha na prova semanal" --label odin-fontes --body-file /tmp/relatorio.md; fi
-          elif [ -n "$n" ]; then gh issue close "$n" --comment "Todas as fontes responderam. $EXECUCAO"; fi
+          if [ "$FALHOU" = false ]; then # só fecha com aprovação explícita; qualquer outro valor é falha
+            if [ -n "$n" ]; then gh issue close "$n" --comment "Os seis coletores terminaram com sucesso ou sem dado novo. $EXECUCAO"; fi
+          elif [ -n "$n" ]; then gh issue comment "$n" --body-file /tmp/relatorio.md
+          else gh issue create --title "Fontes reais: falha na prova semanal" --label odin-fontes --body-file /tmp/relatorio.md; fi

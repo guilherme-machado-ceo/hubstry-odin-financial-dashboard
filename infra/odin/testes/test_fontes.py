@@ -8,6 +8,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fontes  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from odin_infra.coletar import COLETORES  # noqa: E402
 
 GRAVACAO = Path(__file__).resolve().parent / "gravacao"
 
@@ -68,7 +70,33 @@ class Relatorio(unittest.TestCase):
     def test_tentativa_recuperada_nao_alerta(self):
         antes = execucao("diario", "falha_parcial", [("stablecoins", "HTTP 503")])
         depois = execucao("diario", "sucesso") | {"inicio": "2026-12-26T10:05:00Z"}
-        self.assertFalse(fontes.relatar([depois, antes])[1])
+        outros = [execucao(c, "inalterado") for c in fontes.COLETORES if c != "diario"]
+        self.assertFalse(fontes.relatar([depois, antes, *outros])[1])
+
+    def test_so_aprova_seis_coletores_com_estado_explicito(self):
+        seis = [execucao(c, "sucesso") for c in fontes.COLETORES]
+        self.assertFalse(fontes.relatar(seis)[1])
+        self.assertTrue(fontes.relatar([])[1])
+        texto, falhou = fontes.relatar(seis[1:])
+        self.assertTrue(falhou)
+        self.assertIn("sem registro de agro", texto)
+        for estado in ("em_andamento", "falha_parcial", "falha", "", None, "Sucesso"):
+            with self.subTest(estado=estado):
+                texto, falhou = fontes.relatar([*seis[1:], execucao("agro", estado)])
+                self.assertTrue(falhou)
+                self.assertIn("| agro | não identificada no log | execução |", texto)
+
+    def test_lista_dos_seis_e_a_do_executor(self):
+        self.assertEqual(set(fontes.COLETORES), set(COLETORES))
+
+    def test_evidencia_ilegivel_conta_como_falha(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            alvo = Path(pasta) / "execucoes.json"
+            self.assertTrue(fontes._relatar_arquivo(alvo)[1])
+            for conteudo in ("", "{", "null", "{}", '[{"coletor": "agro"}]', '["agro"]'):
+                alvo.write_text(conteudo)
+                with self.subTest(conteudo=conteudo):
+                    self.assertTrue(fontes._relatar_arquivo(alvo)[1])
 
     def test_texto_da_fonte_nao_quebra_a_tabela_nem_menciona_pessoas(self):
         texto, _ = fontes.relatar([execucao("diario", "falha", [("news", "a|b\n<script> @fulano")])])

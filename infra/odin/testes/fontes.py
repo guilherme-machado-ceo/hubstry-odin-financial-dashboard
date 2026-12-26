@@ -18,6 +18,8 @@ CAMPOS = {"url", "coletado_em", "http", "tipo", "arquivo", "sha256", "recorte", 
 LINHA_DE_FALHA = re.compile(r"falh|fail|skip|erro|error|HTTP [45]\d\d|time[d ]*out|bloque", re.I)
 ENDERECO = re.compile(r"https?://[^\s'\"<>)\]]+")
 SERVIDOR = re.compile(r"host='([\w.-]+)'")
+COLETORES = ("agro", "chuva", "diario", "mercados", "oceano", "previsao")
+APROVADOS = {"sucesso", "inalterado"}
 # Coletores que registram o nome da fonte, e não o endereço, quando ela falha.
 NOMES = {"crypto-market": "coins.llama.fi", "stablecoins": "stablecoins.llama.fi", "rwa-protocols": "api.llama.fi", "owid-co2": "ourworldindata.org",
          "quotes.brent": "fred.stlouisfed.org", "quotes.wti": "fred.stlouisfed.org", "quotes.ptax": "bcb.gov.br"}
@@ -76,18 +78,36 @@ def _celula(texto: str) -> str:
 
 def _linhas_de_falha(e: dict) -> list[str]:
     fontes = ", ".join(fontes_da_falha(e))
-    return [f"| {e['coletor']} | {fontes} | {_celula(i['item'])} | {i['status']} | {_celula(i['detalhe'])} |" for i in e["itens"]]
+    itens = e["itens"] or [{"item": "execução", "status": e["status"], "detalhe": "sem item registrado"}]
+    return [f"| {e['coletor']} | {fontes} | {_celula(i['item'])} | {i['status']} | {_celula(i['detalhe'])} |" for i in itens]
+
+
+def _ultimas(execucoes: list[dict]) -> dict[str, dict]:
+    """Vale a última execução de cada coletor: tentativa recuperada não é falha."""
+    return {e["coletor"]: e for e in sorted(execucoes, key=lambda e: e["inicio"])}
 
 
 def relatar(execucoes: list[dict]) -> tuple[str, bool]:
-    """Vale a última execução de cada coletor: tentativa recuperada não é falha."""
-    ultimas = {e["coletor"]: e for e in sorted(execucoes, key=lambda e: e["inicio"])}
-    ruins = [e for e in ultimas.values() if e["status"] in ("falha", "falha_parcial")]
-    linhas = ["| Coletor | Resultado | Segundos |", "|---|---|---:|", *(f"| {n} | {e['status']} | {e['segundos']} |" for n, e in sorted(ultimas.items()))]
+    """Só aprova com os seis coletores presentes e o último estado de cada um em APROVADOS. O resto é falha."""
+    ultimas = _ultimas(execucoes)
+    ausentes = [c for c in COLETORES if c not in ultimas]
+    ruins = [e for e in ultimas.values() if e["status"] not in APROVADOS]
+    linhas = ["| Coletor | Resultado | Segundos |", "|---|---|---:|"]
+    linhas += [f"| {n} | {e['status']} | {e['segundos']} |" for n, e in sorted(ultimas.items())]
+    linhas += [f"| {n} | sem registro | |" for n in ausentes]
     if ruins:
         linhas += ["", "### Falhas", "| Coletor | Fonte responsável | Item | Situação | Detalhe |", "|---|---|---|---|---|"]
         linhas += [linha for e in ruins for linha in _linhas_de_falha(e)]
-    return "\n".join(linhas) + "\n", bool(ruins)
+    if ausentes:
+        linhas += ["", f"**Evidência incompleta:** sem registro de {', '.join(ausentes)}."]
+    return "\n".join(linhas) + "\n", bool(ruins or ausentes)
+
+
+def _relatar_arquivo(entrada: Path) -> tuple[str, bool]:
+    try:
+        return relatar(json.loads(entrada.read_text(encoding="utf-8")))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+        return f"**Evidência ilegível:** {type(e).__name__}. Nenhuma fonte pôde ser conferida.\n", True
 
 
 def _comando_conferir(pasta: str) -> int:
@@ -97,7 +117,7 @@ def _comando_conferir(pasta: str) -> int:
 
 
 def _comando_relatar(entrada: str, destino: str) -> int:
-    texto, falhou = relatar(json.loads(Path(entrada).read_text(encoding="utf-8")) or [])
+    texto, falhou = _relatar_arquivo(Path(entrada))
     Path(destino).write_text(texto, encoding="utf-8")
     print(texto)
     if saida := os.environ.get("GITHUB_OUTPUT"):
