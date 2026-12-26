@@ -110,7 +110,7 @@ export const DATA_AUDIT: AuditEntry[] = [
     datasetEn: "Panda Bond events",
     location: "pandaBondsData.ts › PANDA_BOND_EVENTS",
     status: "verified",
-    evidence: [{ claim: "Each event carries its own sourceUrl and verifiedAt (2026-09-30)", value: "per event", publisher: "pandaBondsData.ts (per-event sources)", url: "https://github.com/guilherme-machado-ceo/hubstry-odin-financial-dashboard/blob/main/src/data/pandaBondsData.ts", publishedAt: "2026-09-30" }],
+    evidence: [{ claim: "Each event carries its own sourceUrl and verifiedAt (latest: 2026-12-26)", value: "per event", publisher: "pandaBondsData.ts (per-event sources)", url: "https://github.com/guilherme-machado-ceo/hubstry-odin-financial-dashboard/blob/main/src/data/pandaBondsData.ts", publishedAt: "2026-12-26" }],
     notePt: "Cada evento já tem URL e data de verificação próprias.",
     noteEn: "Each event already has its own URL and verification date.",
   },

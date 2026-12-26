@@ -30,9 +30,9 @@ const pt: T = {
   },
   banner: {
     tag: "CONTEXTO GEOPOLITICO",
-    headline: "Brasil emite primeiro Panda Bond soberano em CNY 6 bilhões — Marco na saída do financiamento em USD (Dólar Americano)",
-    summary: "Pela primeira vez, o Brasil levanta dívida soberana em yuan chinês (CNY) em vez de dolares (USD). Isso sinaliza uma mudança estrutural: títulos de Moeda Local (ML) substituem instrumentos em dólar, enquanto nações BRICS constroem infraestrutura paralela (CIPS — sistema de pagamentos chinês, NDB — Novo Banco de Desenvolvimento, Bond Connect — conexão entre B3 e bolsa de Xangai).",
-    source: "Fonte", date: "Junho 2025",
+    headline: "Brasil estreia em Panda Bonds e capta RMB 4,5 bilhões na China",
+    summary: "O Tesouro Nacional divulgou em 10/12/2026 o resultado da primeira emissão de títulos soberanos brasileiros no mercado doméstico chinês: RMB 4,5 bilhões, abaixo do teto de RMB 5 bilhões anunciado em 08/12. São RMB 3,9 bilhões com vencimento em 17/12/2029 e cupom de 2,60% ao ano, e RMB 600 milhões com vencimento em 17/12/2031 e cupom de 2,99% ao ano. O comunicado fixou a liquidação financeira para 17/12/2026. Segundo o Tesouro, é a primeira emissão de um soberano da América Latina e a segunda maior estreia soberana nesse mercado. Análise da oferta na Ed. 019 do ODIN News.",
+    source: "Fonte", date: "10 dez 2026",
   },
   news: {
     title: "INTELIGÊNCIA DE MERCADO: NOTICIAS FINANCEIRAS (SNAPSHOT DIÁRIO)",
@@ -71,8 +71,8 @@ const pt: T = {
     title: "PANDA BONDS: TRACKER BRASIL ↔ CHINA (CIBM — mercado interbancário chinês)",
     subtitle: "Conteúdo curado: cada item tem fonte primária com URL e data de verificação. Panda Bond = título em yuan (CNY) emitido dentro da China por governo ou empresa estrangeira.",
     marketTitle: "CONTEXTO DE MERCADO",
-    statusIssued: "EMITIDO", statusPlanned: "PLANEJADO", statusWatch: "RADAR",
-    verified: "Verificado em", amountTbd: "valor público a definir",
+    statusIssued: "EMITIDO", statusPlanned: "PLANEJADO", statusWatch: "RADAR", statusHistoric: "HISTÓRICO",
+    verified: "Verificado em", amountTbd: "valor público a definir", odinLink: "Análise ODIN",
   },
   section2: {
     title: "TAMANHO DO MERCADO: BRICS + LATAM LC BONDS (TÍTULOS EM MOEDA LOCAL)",
@@ -186,9 +186,9 @@ const en: T = {
   },
   banner: {
     tag: "GEOPOLITICAL CONTEXT",
-    headline: "Brazil Issues First Sovereign Panda Bond in CNY 6 Billion — Landmark Shift from USD (US Dollar) Financing",
-    summary: "For the first time, Brazil raises sovereign debt denominated in Chinese yuan (CNY) rather than US dollars (USD). This signals a structural shift in emerging market financing: Local Currency (LC) bonds are replacing dollar-denominated instruments as BRICS nations build parallel financial infrastructure (CIPS — Chinese payment system, NDB — New Development Bank, Bond Connect — B3-Shanghai Stock Exchange link).",
-    source: "Source", date: "June 2025",
+    headline: "Brazil debuts in Panda Bonds, raising RMB 4.5 billion in China",
+    summary: "On Dec 10, 2026, Brazil's National Treasury released the result of the first Brazilian sovereign bond issuance in China's domestic market: RMB 4.5 billion, below the RMB 5 billion ceiling announced on Dec 8. It comprises RMB 3.9 billion maturing on Dec 17, 2029, with a 2.60% annual coupon, and RMB 600 million maturing on Dec 17, 2031, with a 2.99% annual coupon. The release set financial settlement for Dec 17, 2026. According to the Treasury, it is the first issuance by a Latin American sovereign and the second-largest sovereign debut in this market. Analysis of the offering in ODIN News Ed. 019.",
+    source: "Source", date: "December 10, 2026",
   },
   news: {
     title: "MARKET INTELLIGENCE: FINANCIAL NEWS (DAILY SNAPSHOT)",
@@ -227,8 +227,8 @@ const en: T = {
     title: "PANDA BONDS: BRAZIL ↔ CHINA TRACKER (China Interbank Bond Market)",
     subtitle: "Curated content: every item has a primary source with URL and verification date. Panda Bond = yuan (CNY) debt issued inside China by a foreign government or company.",
     marketTitle: "MARKET CONTEXT",
-    statusIssued: "ISSUED", statusPlanned: "PLANNED", statusWatch: "WATCH",
-    verified: "Verified", amountTbd: "public amount TBD",
+    statusIssued: "ISSUED", statusPlanned: "PLANNED", statusWatch: "WATCH", statusHistoric: "HISTORICAL",
+    verified: "Verified", amountTbd: "public amount TBD", odinLink: "ODIN analysis",
   },
   section2: {
     title: "MARKET SIZE: BRICS + LATAM LC BONDS (LOCAL CURRENCY DENOMINATED DEBT)",

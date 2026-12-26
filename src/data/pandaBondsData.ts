@@ -2,15 +2,17 @@
 // PANDA BONDS — TRACKER BRASIL ↔ CHINA (CIBM)
 // Conteúdo curado com dogma de proveniência: cada item tem fonte
 // com URL verificável e data de verificação. Nenhuma afirmação
-// factual sem fonte. Verificado em 2026-09-30.
+// factual sem fonte. Verificado em 2026-12-26 (resultado da emissão soberana de 10/12/2026).
 // ============================================================
 
-export type PandaStatus = "issued" | "planned" | "watch";
+export type PandaStatus = "issued" | "planned" | "watch" | "historic";
+
+export interface PandaTranche { tenorYears: number; amountCnyBn: number; couponPct: number; maturity: string; }
 
 export interface PandaBondEvent {
   id: string;
   date: string; // ISO — data do evento ou da divulgação
-  status: PandaStatus; // issued = executado | planned = anunciado, não executado | watch = radar, sem confirmação
+  status: PandaStatus; // issued = executado | planned = anunciado, não executado | watch = radar, sem confirmação | historic = etapa já superada por evento posterior
   issuer: string;
   amountCnyBn: number | null; // null = valor público ainda não definido
   titlePt: string;
@@ -20,9 +22,45 @@ export interface PandaBondEvent {
   source: string;
   sourceUrl: string;
   verifiedAt: string;
+  odinUrl?: string; // edição do ODIN News que analisa o evento, quando houver
+  tranches?: PandaTranche[]; // só quando a fonte oficial publica volume e cupom por série
 }
 
 export const PANDA_BOND_EVENTS: PandaBondEvent[] = [
+  {
+    id: "brazil-issue-dec-2026",
+    date: "2026-12-10",
+    status: "issued",
+    issuer: "Brasil — Tesouro Nacional",
+    amountCnyBn: 4.5,
+    titlePt: "Brasil estreia em Panda Bonds e capta RMB 4,5 bilhões na China",
+    titleEn: "Brazil debuts in Panda Bonds, raising RMB 4.5 billion in China",
+    detailPt: "Resultado oficial. Série de 3 anos: ¥3,9 bi, cupom de 2,60% ao ano, 123 pontos-base acima do CDB (referência do mercado de Panda Bonds). Série de 5 anos: ¥600 mi, cupom de 2,99% ao ano, 156 pontos-base acima do CDB. Ambas a 100% do valor de face, com juros anuais em 17/12. Liquidação fixada para 17/12/2026 no comunicado. Primeira emissão de um soberano da América Latina e segunda maior estreia soberana nesse mercado, segundo o Tesouro. Coordenador líder: Bank of China.",
+    detailEn: "Official result. 3-year series: ¥3.9 bn, 2.60% annual coupon, 123 basis points over CDB (the Panda Bond market reference). 5-year series: ¥600 M, 2.99% annual coupon, 156 basis points over CDB. Both at 100% of face value, with annual interest on Dec 17. Settlement set for Dec 17, 2026 in the release. First issuance by a Latin American sovereign and second-largest sovereign debut in this market, according to the Treasury. Lead underwriter: Bank of China.",
+    source: "Tesouro Nacional, via Agência Gov",
+    sourceUrl: "https://agenciagov.ebc.com.br/noticias/202612/brasil-anuncia-resultado-de-sua-primeira-emissao-no-mercado-domestico-chines-1",
+    verifiedAt: "2026-12-26",
+    odinUrl: "https://odin.hubstry.dev/edicoes/odin-ed019-panda-bonds.html",
+    tranches: [
+      { tenorYears: 3, amountCnyBn: 3.9, couponPct: 2.6, maturity: "2029-12-17" },
+      { tenorYears: 5, amountCnyBn: 0.6, couponPct: 2.99, maturity: "2031-12-17" },
+    ],
+  },
+  {
+    id: "brazil-offer-dec-2026",
+    date: "2026-12-08",
+    status: "historic",
+    issuer: "Brasil — Ministério da Fazenda / Tesouro Nacional",
+    amountCnyBn: 5.0,
+    titlePt: "Brasil anuncia estreia em Panda Bonds, com oferta de até RMB 5 bilhões",
+    titleEn: "Brazil announces Panda Bond debut with offering of up to RMB 5 billion",
+    detailPt: "Registro do anúncio; o resultado saiu em 10/12/2026. Oferta de até ¥5 bi em duas tranches, com vencimentos de 3 e 5 anos. Bookbuilding (coleta de ordens) previsto para 10/12/2026 e liquidação para 17/12/2026. Coordenador líder: Bank of China. Rating AAA (perspectiva estável) da China Lianhe, na escala local chinesa, sem equivalência automática com a escala internacional.",
+    detailEn: "Record of the announcement; the result was released on Dec 10, 2026. Offering of up to ¥5 bn in two tranches, maturing in 3 and 5 years. Bookbuilding scheduled for Dec 10, 2026, and settlement for Dec 17, 2026. Lead underwriter: Bank of China. AAA rating (stable outlook) from China Lianhe on the Chinese local scale, with no automatic equivalence to the international scale.",
+    source: "Ministério da Fazenda",
+    sourceUrl: "https://www.gov.br/fazenda/pt-br/assuntos/noticias/2026/dezembro/brasil-anuncia-emissao-de-titulos-no-mercado-domestico-chines",
+    verifiedAt: "2026-12-26",
+    odinUrl: "https://odin.hubstry.dev/edicoes/odin-ed019-panda-bonds.html",
+  },
   {
     id: "ndb-sep-2026",
     date: "2026-09-08",
@@ -40,13 +78,13 @@ export const PANDA_BOND_EVENTS: PandaBondEvent[] = [
   {
     id: "brazil-regular-borrower",
     date: "2026-08-05",
-    status: "planned",
+    status: "historic",
     issuer: "Brasil — Tesouro Nacional",
     amountCnyBn: null,
     titlePt: "Tesouro quer estreia soberana ainda em 2026 — e voltar todo ano",
     titleEn: "Treasury targets sovereign debut still in 2026 — and yearly returns",
-    detailPt: "Francisco Segundo (subsecretário da Dívida Pública): o pedido já foi liberado pelas autoridades chinesas; restam etapas procedurais, como contratar uma agência de rating chinesa. O objetivo é emitir em 2026, sem garantia. Valor em aberto: Durigan (Reuters, jun) falou em até ¥5 bi; o secretário Daniel Leal (Bloomberg, jul) em ~¥10 bi — divergência não explicada oficialmente.",
-    detailEn: "Francisco Segundo (Deputy Secretary for Public Debt): the application has been cleared by Chinese authorities; procedural steps remain, including hiring a Chinese rating agency. Goal is a 2026 issuance, not guaranteed. Amount unsettled: Durigan (Reuters, Jun) said up to ¥5 bn; Treasury Secretary Daniel Leal (Bloomberg, Jul) said ~¥10 bn — discrepancy not officially explained.",
+    detailPt: "Situação em agosto de 2026, antes da emissão de 10/12. Francisco Segundo (subsecretário da Dívida Pública): o pedido já havia sido liberado pelas autoridades chinesas; restavam etapas procedurais, como contratar uma agência de rating chinesa. O objetivo era emitir em 2026, sem garantia. Valor então em aberto: Durigan (Reuters, jun) falou em até ¥5 bi; o secretário Daniel Leal (Bloomberg, jul) em ~¥10 bi — divergência não explicada oficialmente.",
+    detailEn: "Status in August 2026, before the Dec 10 issuance. Francisco Segundo (Deputy Secretary for Public Debt): the application had been cleared by Chinese authorities; procedural steps remained, including hiring a Chinese rating agency. The goal was a 2026 issuance, not guaranteed. Amount then unsettled: Durigan (Reuters, Jun) said up to ¥5 bn; Treasury Secretary Daniel Leal (Bloomberg, Jul) said ~¥10 bn — discrepancy not officially explained.",
     source: "South China Morning Post (via The Star)",
     sourceUrl: "https://www.thestar.com.my/aseanplus/aseanplus-news/2026/08/08/brazil-to-become-regular-borrower-in-china-treasury-official-says",
     verifiedAt: "2026-09-30",
@@ -54,13 +92,13 @@ export const PANDA_BOND_EVENTS: PandaBondEvent[] = [
   {
     id: "brazil-loi",
     date: "2026-06-25",
-    status: "planned",
+    status: "historic",
     issuer: "Brasil — Ministério da Fazenda",
     amountCnyBn: 5.0,
     titlePt: "Brasil entrega carta de intenções à NAFMII — 1º soberano da América Latina",
     titleEn: "Brazil delivers letter of intent to NAFMII — 1st Latin American sovereign",
-    detailPt: "O ministro Dario Durigan entregou a carta em Pequim, em cerimônia com o governador do PBoC, Pan Gongsheng. Plano: até ¥5 bi (~US$735 mi) — a maior estreia soberana estrangeira no mercado panda, se confirmada (a Indonésia marcou ¥7 bi em 23/jul/2026). Durigan estimou janela de 2–3 meses. ATENÇÃO: a emissão ainda NÃO ocorreu.",
-    detailEn: "Finance Minister Dario Durigan delivered the letter in Beijing, at a ceremony with PBoC governor Pan Gongsheng. Plan: up to ¥5 bn (~US$735 M) — the largest foreign sovereign debut in the panda market, if confirmed (Indonesia set a ¥7 bn mark on Jul 23, 2026). Durigan estimated a 2–3 month window. NOTE: the issuance has NOT happened yet.",
+    detailPt: "O ministro Dario Durigan entregou a carta em Pequim, em cerimônia com o governador do PBoC, Pan Gongsheng. Plano: até ¥5 bi (~US$735 mi). Durigan estimou janela de 2–3 meses. A emissão ocorreu em dezembro, com ¥4,5 bi.",
+    detailEn: "Finance Minister Dario Durigan delivered the letter in Beijing, at a ceremony with PBoC governor Pan Gongsheng. Plan: up to ¥5 bn (~US$735 M). Durigan estimated a 2–3 month window. The issuance took place in December, at ¥4.5 bn.",
     source: "Reuters",
     sourceUrl: "https://www.reuters.com/world/americas/brazil-plans-up-5-billion-yuan-panda-bond-issuance-says-finance-minister-2026-06-25/",
     verifiedAt: "2026-09-30",
@@ -141,8 +179,8 @@ export const PANDA_MARKET_STATS: PandaMarketStat[] = [
   },
   {
     value: "¥7 bi",
-    labelPt: "Maior estreia soberana até agora: Indonésia (23/jul/2026) — marca a ser superada pelo Brasil",
-    labelEn: "Largest sovereign debut so far: Indonesia (Jul 23, 2026) — the mark Brazil aims to beat",
+    labelPt: "Maior estreia soberana até agora: Indonésia (23/jul/2026)",
+    labelEn: "Largest sovereign debut so far: Indonesia (Jul 23, 2026)",
     source: "South China Morning Post (via The Star)",
     sourceUrl: "https://www.thestar.com.my/aseanplus/aseanplus-news/2026/08/08/brazil-to-become-regular-borrower-in-china-treasury-official-says",
   },

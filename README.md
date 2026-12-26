@@ -39,7 +39,7 @@ O projeto é *docs-as-code*: decisões (ADRs — Architecture Decision Records),
 | Banner de contexto | curado estático | Hubstry (editorial) | — | — |
 | Notícias | snapshot diário | Google News RSS | diária | — |
 | Hero · KPIs e PTAX | curado + API ao vivo no navegador | BCB (SGS 10813 ao vivo; SGS 13762 dívida bruta); BIS; NDB; CIPS; TCX | ao vivo · jul/2026 (dívida) | fontes e sinais |
-| Brasil em foco · Panda Bonds | curado estático | Ministério da Fazenda; Reuters; gov.cn (swap PBOC–BCB) | Panda set/2026 · swap mai/2025 | fontes e sinais |
+| Brasil em foco · Panda Bonds | curado estático | Tesouro Nacional (via Agência Gov); Ministério da Fazenda; Reuters; gov.cn (swap PBOC–BCB) | Panda dez/2026 · swap mai/2025 | fontes e sinais |
 | Tamanho do mercado LC | curado estático | BIS — Bank for International Settlements | dez/2024 | fontes e sinais |
 | Diferencial de juros soberanos (10a) | dados abertos coletados por código (semanal) | OCDE MEI via FRED | mensal (último mês publicado) | fontes e sinais |
 | Volatilidade cambial | dados abertos coletados por código (semanal) | Federal Reserve H.10 via FRED; TRM (Banco de la República) | diária | fontes e sinais |

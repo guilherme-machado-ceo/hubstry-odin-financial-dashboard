@@ -1,12 +1,13 @@
 import { PANDA_BOND_EVENTS, PANDA_MARKET_STATS, type PandaStatus } from "@/data/pandaBondsData";
 import { useEffect, useState } from "react";
 import { t, getLocale, subscribe } from "@/i18n";
-import { ExternalLink, CheckCircle2, CalendarClock, Radar, type LucideIcon } from "lucide-react";
+import { ExternalLink, CheckCircle2, CalendarClock, History, Radar, type LucideIcon } from "lucide-react";
 
 const STATUS_META: Record<PandaStatus, { color: string; labelKey: string; Icon: LucideIcon }> = {
   issued: { color: "#00FF88", labelKey: "panda.statusIssued", Icon: CheckCircle2 },
   planned: { color: "#00FFFF", labelKey: "panda.statusPlanned", Icon: CalendarClock },
   watch: { color: "#FF8C00", labelKey: "panda.statusWatch", Icon: Radar },
+  historic: { color: "#888888", labelKey: "panda.statusHistoric", Icon: History },
 };
 
 function fmtDate(iso: string, locale: string): string {
@@ -109,6 +110,16 @@ export default function PandaBondTracker() {
                   <span className="text-[8px] font-mono text-[#333]">
                     {t("panda.verified")} {fmtDate(ev.verifiedAt, locale)}
                   </span>
+                  {ev.odinUrl && (
+                    <a
+                      href={ev.odinUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center gap-1 text-[8px] font-mono text-[#00FFFF]/70 hover:text-[#00FFFF] transition-colors"
+                    >
+                      {t("panda.odinLink")} <ExternalLink size={7} />
+                    </a>
+                  )}
                 </div>
               </div>
 
