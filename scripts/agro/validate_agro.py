@@ -25,8 +25,8 @@ def main() -> int:
         for e in errors[:60]:
             print(f"  - {e}")
         return 1
-    soja = next(p for p in payload["lspa"] if p["code"] == "39443")
-    print(f"PASS {sys.argv[1]} — LSPA {soja['latestPeriod']}, NDVI {len(payload['ndvi'])} pontos")
+    for name in core.BLOCKS:
+        print(f"PASS {sys.argv[1]} — {name}: {core.source_status(payload, name)}, consulta de {core.retrieved_at(payload, name)}")
     return 0
 
 

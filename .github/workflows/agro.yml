@@ -3,12 +3,15 @@ name: ODIN Agro (IBGE LSPA + MODIS NDVI)
 # Dados abertos do agro, sem chave e sem custo:
 #   - IBGE/SIDRA tabela 6588 (LSPA): estimativa mensal da produção da safra.
 #   - NASA MODIS MOD13Q1 via ORNL DAAC: NDVI de 16 dias em pontos do cinturão de grãos.
+#     Série encerrada em 1/12/2026, com o fim das observações do satélite Terra.
+# As fontes são independentes: se só uma falha, a outra é publicada e a que falhou
+# mantém o último valor válido, com a data da consulta original.
 #
 # Gatilhos:
 #   - schedule (main): 1x/semana, grava public/data/agro.json no repositório.
 #   - workflow_dispatch (main): idem, sob demanda.
 #   - pull_request: testes + coleta real + gate; publica o JSON só como artefato.
-# Se qualquer etapa falhar, nada é gravado: o main mantém o último snapshot válido.
+# Se as duas falham ou o gate reprova, nada é gravado: o main mantém o último snapshot válido.
 # Mesmo desenho de permissões do enso-oisst.yml: escrita só no job commit_snapshot.
 
 on:

@@ -7,8 +7,10 @@
 # 2. NASA MODIS MOD13Q1 via ORNL DAAC: NDVI (índice de vegetação) da
 #    composição de 16 dias mais recente e da mesma janela do ano anterior,
 #    em pontos do cinturão de grãos.
+#    Série encerrada em 1/12/2026 (fim das observações do satélite Terra).
+# As fontes são independentes: se uma falha, a outra é publicada e a que falhou
+# mantém o último valor válido, com a data original. Se as duas falham, nada é gravado.
 # Gate determinístico (agro_core.validate); só grava o JSON se passar.
-# Falha nunca sobrescreve o arquivo anterior.
 #
 # Uso: python3 scripts/agro/fetch_agro.py
 # Env: ODIN_DATA_DIR (padrão public/data)
@@ -108,44 +110,76 @@ def fetch_ndvi_point(pt: dict) -> dict:
 
 
 def fetch_ndvi() -> list[dict]:
-    out = []
+    out, errors = [], []
     for pt in core.NDVI_POINTS:
         log(f"MODIS NDVI {pt['name']}")
         try:
             out.append(fetch_ndvi_point(pt))
         except Exception as err:  # um ponto falho não derruba os demais; o gate decide
             log(f"  falhou: {err}")
+            errors.append(str(err))
             out.append({"id": pt["id"], "name": pt["name"], "lat": pt["lat"], "lon": pt["lon"],
                         "compositeDate": None, "previousYearDate": None,
                         "current": None, "previousYear": None, "anomaly": None})
+    if len(errors) == len(core.NDVI_POINTS):
+        raise RuntimeError(errors[0])
     return out
 
 
+FETCHERS = {"lspa": fetch_lspa, "ndvi": fetch_ndvi}
+
+
+def read_previous() -> dict | None:
+    try:
+        payload = json.loads(OUT_FILE.read_text(encoding="utf-8"))
+        return payload if payload["generatedAt"] else None
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def collect(name: str, previous: dict | None) -> tuple[list[dict], str | None, str | None]:
+    """Devolve (dados, data da consulta, motivo da falha). Data None = consulta desta coleta."""
+    kept, when = core.last_valid(previous, name)
+    try:
+        fresh = FETCHERS[name]()
+        problems = core.validate_block(name, fresh) + core.regressions(name, fresh, kept)
+    except Exception as err:  # uma fonte nunca derruba a outra
+        problems = [str(err)]
+    if not problems:
+        return fresh, None, None
+    return kept, when, "; ".join(problems[:3])
+
+
+def report_unavailable(failures: dict[str, str]) -> None:
+    for name, reason in failures.items():
+        print(f"SKIP agro.{name}: {reason}", flush=True)  # formato lido por infra/odin como falha parcial
+        if os.environ.get("GITHUB_ACTIONS"):
+            print(f"::warning::agro/{name} sem resposta válida; mantido o último valor publicado", flush=True)
+
+
+def describe(name: str, failed: bool) -> dict:
+    return {**core.SOURCES[name], "status": core.UNAVAILABLE if failed else core.OK}
+
+
+def build(previous: dict | None) -> tuple[dict, dict[str, str]]:
+    blocks = {name: collect(name, previous) for name in FETCHERS}
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    failures = {name: reason for name, (_, _, reason) in blocks.items() if reason}
+    dates = {name: when if name in failures else now for name, (_, when, _) in blocks.items()}
+    sources = {name: describe(name, name in failures) for name in blocks}
+    data = {name: rows for name, (rows, _, _) in blocks.items()}
+    return {"schemaVersion": core.SCHEMA_VERSION, "generatedAt": now, "retrievedAt": dates, "sources": sources, **data}, failures
+
+
 def main() -> int:
-    payload = {
-        "schemaVersion": core.SCHEMA_VERSION,
-        "generatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "sources": {
-            "lspa": {
-                "name": "IBGE — Levantamento Sistemático da Produção Agrícola (LSPA), tabela SIDRA 6588",
-                "url": "https://sidra.ibge.gov.br/tabela/6588",
-                "unit": "toneladas",
-            },
-            "ndvi": {
-                "name": "NASA MODIS MOD13Q1 v061 (NDVI 16 dias, 250 m), via ORNL DAAC",
-                "url": "https://modis.ornl.gov/data/modis_webservice.html",
-                "note": "Mediana dos pixels num quadrado de ~2 km em torno do ponto; anomalia = composição atual menos a mesma janela do ano anterior.",
-            },
-        },
-        "lspa": fetch_lspa(),
-        "ndvi": fetch_ndvi(),
-    }
+    payload, failures = build(read_previous())
     errors = core.validate(payload)
     if errors:
         log(f"BLOQUEADO — {len(errors)} problema(s); nada foi gravado:")
-        for e in errors:
+        for e in [*errors, *failures.values()]:
             log(f"  - {e}")
         return 1
+    report_unavailable(failures)
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     OUT_FILE.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
     log(f"PASS — gravado {OUT_FILE}")

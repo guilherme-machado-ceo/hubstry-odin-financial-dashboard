@@ -56,6 +56,12 @@ exigir() { # exigir <título> <esperado> <obtido>
   if [ "$2" = "$3" ]; then echo "ok   $1: $3"; else echo "ERRO $1: esperado [$2], obtido [$3]"; echo "::error::$1"; return 1; fi
 }
 
+ndvi_preservado() { # a coleta mais nova repete a vegetação da anterior e mantém a data da consulta dela
+  SQL -tAc "WITH a AS (SELECT convert_from(conteudo,'UTF8')::jsonb j, row_number() OVER (ORDER BY coletado_em DESC, id DESC) n FROM odin.snapshot WHERE arquivo='public/data/agro.json')
+    SELECT novo.j->'ndvi' = velho.j->'ndvi' AND novo.j#>>'{retrievedAt,ndvi}' = coalesce(velho.j#>>'{retrievedAt,ndvi}', velho.j->>'generatedAt') AND novo.j#>>'{retrievedAt,lspa}' = novo.j->>'generatedAt'
+    FROM a novo, a velho WHERE novo.n=1 AND velho.n=2"
+}
+
 dados() { BANCO=$CENARIOS SQL -tAc "SELECT (SELECT count(*) FROM odin.snapshot)||' arquivos, '||(SELECT count(*) FROM odin.observacao)||' valores, '||(SELECT count(*) FROM odin.noticia)||' notícias'"; }
 
 todos() { local i; for i in crypto-market news owid-co2 quotes rwa-protocols stablecoins; do printf '%s=%s\n' "$i" "$1"; done | paste -sd, | sed 's/,/, /g'; }

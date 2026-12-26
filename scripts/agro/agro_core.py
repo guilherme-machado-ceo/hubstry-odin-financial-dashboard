@@ -6,7 +6,10 @@ Duas fontes públicas, sem chave:
   2. NASA MODIS MOD13Q1 (via ORNL DAAC): NDVI de 16 dias, 250 m, em pontos
      de regiões agrícolas. Comparamos a composição mais recente com a mesma
      composição do ano anterior (anomalia), o que neutraliza o uso do solo fixo
-     de cada ponto.
+     de cada ponto. A série terminou: o satélite Terra parou de observar em 1/12/2026.
+
+As fontes são independentes: se uma falha, a outra é publicada, e a que falhou mantém o último
+valor válido com a data da consulta original (retrievedAt).
 
 Tudo aqui é determinístico: nenhum número é estimado ou gerado por IA.
 """
@@ -16,6 +19,29 @@ import math
 from statistics import median
 
 SCHEMA_VERSION = 1
+
+OK = "ok"
+UNAVAILABLE = "unavailable"  # a última tentativa falhou; o bloco traz o último valor válido, se houver
+
+SOURCES: dict[str, dict] = {
+    "lspa": {
+        "name": "IBGE — Levantamento Sistemático da Produção Agrícola (LSPA), tabela SIDRA 6588",
+        "url": "https://sidra.ibge.gov.br/tabela/6588",
+        "unit": "toneladas",
+    },
+    "ndvi": {
+        "name": "NASA MODIS MOD13Q1 v061 (NDVI 16 dias, 250 m), via ORNL DAAC",
+        "url": "https://modis.ornl.gov/data/modis_webservice.html",
+        "note": "Mediana dos pixels num quadrado de ~2 km em torno do ponto; anomalia = composição atual menos a mesma janela do ano anterior.",
+        "satellite": "Terra",
+        "sensor": "MODIS",
+        "product": "MOD13Q1 v061",
+        "resolutionM": 250,
+        "compositeDays": 16,
+        "seriesEndedAt": "2026-12-01",
+        "seriesEndNoticeUrl": "https://earthdata.nasa.gov/data/alerts-outages/new-terra-observations-cease-december-1-2026",
+    },
+}
 
 # Produtos da tabela 6588 (classificação c48). Códigos conferidos na API SIDRA.
 LSPA_PRODUCTS: dict[str, str] = {
@@ -201,9 +227,73 @@ def _validate_ndvi(ndvi: list[dict]) -> list[str]:
     return errors
 
 
+BLOCKS = {"lspa": _validate_lspa, "ndvi": _validate_ndvi}
+
+
+def validate_block(name: str, data: list[dict]) -> list[str]:
+    return BLOCKS[name](data)
+
+
+def _latest(rows: list[dict], field: str) -> str:
+    return max((r.get(field) or "" for r in rows), default="")
+
+
+def _lspa_regressions(fresh: list[dict], previous: list[dict]) -> list[str]:
+    new, old = _latest(fresh, "latestPeriod"), _latest(previous, "latestPeriod")
+    return [f"lspa: período {new} anterior ao publicado ({old})"] if new < old else []
+
+
+def _ndvi_regressions(fresh: list[dict], previous: list[dict]) -> list[str]:
+    new, old = ({pt["id"]: pt["compositeDate"] for pt in points if _is_complete(pt)} for points in (fresh, previous))
+    return [f"ndvi {pid}: composição ausente ou anterior à publicada ({date})" for pid, date in old.items() if new.get(pid, "") < date]
+
+
+REGRESSIONS = {"lspa": _lspa_regressions, "ndvi": _ndvi_regressions}
+
+
+def regressions(name: str, fresh: list[dict], previous: list[dict]) -> list[str]:
+    """Uma resposta válida, mas mais pobre ou mais antiga que a publicada, não a substitui."""
+    return REGRESSIONS[name](fresh, previous)
+
+
+def source_status(payload: dict, name: str) -> str:
+    return payload["sources"].get(name, {}).get("status", OK)  # arquivos até 23/12/2026 não têm o campo
+
+
+def retrieved_at(payload: dict, name: str) -> str | None:
+    """Data em que a fonte respondeu. Nos arquivos antigos, as duas eram consultadas juntas."""
+    return payload["retrievedAt"].get(name) if "retrievedAt" in payload else payload["generatedAt"]
+
+
+def last_valid(payload: dict | None, name: str) -> tuple[list[dict], str | None]:
+    """Último bloco publicado e a data da consulta dele, se ainda passar na validação."""
+    if not payload or validate_block(name, payload.get(name) or []):
+        return [], None
+    return payload[name], retrieved_at(payload, name)
+
+
+def _validate_date(payload: dict, name: str) -> list[str]:
+    """Dado antigo nunca pode parecer recém-consultado."""
+    when, now = retrieved_at(payload, name), payload["generatedAt"]
+    if source_status(payload, name) == OK:
+        return [] if when == now else [f"{name}: consulta atual com data diferente da coleta"]
+    if not payload[name]:
+        return [] if when is None else [f"{name}: sem dados, mas com data de consulta"]
+    return [] if when and when < now else [f"{name}: dado preservado com data de consulta nova"]
+
+
+def _validate_source(payload: dict, name: str) -> list[str]:
+    if source_status(payload, name) not in (OK, UNAVAILABLE):
+        return [f"{name}: situação desconhecida"]
+    never_collected = source_status(payload, name) == UNAVAILABLE and not payload[name]
+    return ([] if never_collected else validate_block(name, payload[name])) + _validate_date(payload, name)
+
+
 def validate(payload: dict) -> list[str]:
-    """Gate determinístico. Lista vazia = PASS."""
+    """Gate determinístico. Lista vazia = PASS. Aceita os arquivos históricos, sem situação nem data por fonte."""
     errors = _validate_header(payload)
     if errors:
         return errors
-    return _validate_lspa(payload["lspa"]) + _validate_ndvi(payload["ndvi"])
+    if all(source_status(payload, name) == UNAVAILABLE for name in BLOCKS):
+        return ["nenhuma fonte respondeu"]
+    return [e for name in BLOCKS for e in _validate_source(payload, name)]

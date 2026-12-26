@@ -3,6 +3,19 @@
 Todas as mudanças notáveis deste projeto são documentadas neste arquivo.
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
+## [Agro: IBGE e NASA independentes] — 2026-12-26
+
+### Alterado
+- A safra (IBGE) é publicada mesmo sem resposta do satélite, e vice-versa. A fonte
+  que falha mantém o último valor válido, com a data da consulta original.
+- `agro.json` ganha `retrievedAt` por fonte, a situação de cada uma e a
+  identificação do satélite, do produto e da resolução. Os arquivos antigos seguem aceitos.
+
+### Adicionado
+- Aviso de série encerrada em PT/EN: o satélite Terra parou de observar em 1/12/2026.
+- Exportação da seção, com a data e a identificação de cada fonte.
+- `scripts/test-agro-ui.mjs` no `data-checks.yml`.
+
 ## [Prova em Kubernetes com respostas gravadas] — 2026-12-26
 
 ### Alterado
