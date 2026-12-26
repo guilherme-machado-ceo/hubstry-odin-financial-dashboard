@@ -1,3 +1,5 @@
+import { CARBON_PROTOCOLS } from "./tokenizedCarbon.ts";
+
 function obj(v: unknown): v is Record<string, unknown> {
   return !!v && typeof v === "object" && !Array.isArray(v);
 }
@@ -22,7 +24,25 @@ function chains(v: unknown): boolean {
 function rwaRow(a: Record<string, unknown>): boolean {
   return str(a.name) && num(a.tvlUsd) && chains(a.chains) && str(a.category);
 }
-function carbonRow(a: Record<string, unknown>): boolean {
+/** Id e slug precisam formar um par conhecido. */
+function carbonIdentity(a: Record<string, unknown>): boolean {
+  return CARBON_PROTOCOLS.some((p) => p.id === a.id && p.slug === a.slug);
+}
+/** "reported" exige valor, inclusive zero; os demais status exigem ausência de valor. */
+function carbonStatus(a: Record<string, unknown>): boolean {
+  if (a.status === "reported") return num(a.tvlUsd);
+  return (a.status === "no_value" || a.status === "not_listed") && a.tvlUsd === null;
+}
+/** Snapshots anteriores a 26/12/2026 não têm id, slug nem status; formato parcial é recusado. */
+function carbonFormat(a: Record<string, unknown>): boolean {
+  const legacy = ["id", "slug", "status"].every((k) => a[k] === undefined);
+  return legacy || (carbonIdentity(a) && carbonStatus(a));
+}
+function uniqueIds(v: unknown): boolean {
+  const ids = (v as Record<string, unknown>[]).map((a) => a.id).filter((id) => id !== undefined);
+  return new Set(ids).size === ids.length;
+}
+function carbonBase(a: Record<string, unknown>): boolean {
   return str(a.name) && (a.tvlUsd === null || num(a.tvlUsd)) && (a.category === null || str(a.category));
 }
 export function validCrypto(v: unknown): boolean {
@@ -31,8 +51,11 @@ export function validCrypto(v: unknown): boolean {
 export function validStables(v: unknown): boolean {
   return obj(v) && num(v.totalMcapUsd) && rows(v.assets, stableRow);
 }
+function validCarbon(v: unknown): boolean {
+  return rows(v, carbonBase) && rows(v, carbonFormat) && uniqueIds(v);
+}
 export function validRwa(v: unknown): boolean {
-  return obj(v) && rows(v.rwa, rwaRow) && rows(v.tokenizedCarbon, carbonRow);
+  return obj(v) && rows(v.rwa, rwaRow) && validCarbon(v.tokenizedCarbon);
 }
 function finite(v: unknown): v is number {
   return typeof v === "number" && Number.isFinite(v);

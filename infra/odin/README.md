@@ -41,7 +41,7 @@ A tabela `execucao_item` diz qual fonte falhou e se foi indisponibilidade, repro
 - **Atraso do agendador:** em dezembro, metade das coletas diárias começou mais de 10 horas depois do horário configurado no GitHub.
 - **Notícias:** numa das provas, o Google News recusou duas das quatro buscas (HTTP 429, excesso de pedidos). O registro marcou `falha_parcial`; no workflow atual, o mesmo caso termina como sucesso.
 - **CO₂:** as 86 versões têm só 2 conteúdos diferentes. O carimbo muda todo dia, o dado não.
-- **Filtro de carbono tokenizado:** a busca por "moss" traz AtmosSoft (jogos) e Moss Genomics, que não são créditos de carbono. Registrado na issue #94.
+- **Filtro de carbono tokenizado:** a busca por "moss" traz AtmosSoft (jogos) e Moss Genomics, que não são créditos de carbono. Registrado na issue #94; a coleta passou a usar o identificador da DefiLlama.
 - **Gatilhos do GitHub Pages:** o painel não lê `enso-oisst.json`, então a falta desse gatilho não afeta a página. A chuva é trimestral e entra na publicação seguinte, disparada pela coleta diária. Nenhuma mudança foi feita.
 
 ## Etapa 2: Google e AWS por sete dias

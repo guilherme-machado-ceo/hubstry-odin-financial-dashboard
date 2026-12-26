@@ -5,6 +5,8 @@
 // badge "est." quando o JSON não está disponível.
 // ============================================================
 
+import type { TokenizedCarbonProtocol } from "@/lib/tokenizedCarbon";
+
 export interface CryptoAsset {
   id: string;
   name: string;
@@ -30,18 +32,13 @@ export interface RwaProtocol {
   category: string;
 }
 
-export interface TokenizedCarbonProtocol {
-  name: string;
-  tvlUsd: number | null;
-  category: string | null;
-}
-
 export interface RwaData {
   rwa: RwaProtocol[];
   tokenizedCarbon: TokenizedCarbonProtocol[];
 }
 
 // ── Fallbacks (snapshot real de 2026-07-19, DefiLlama) ─────────────
+export const FALLBACK_DATE = "2026-07-19";
 export const FALLBACK_CRYPTO: CryptoAsset[] = [
   { id: "bitcoin", name: "Bitcoin", symbol: "BTC", priceUsd: 64481.2 },
   { id: "ethereum", name: "Ethereum", symbol: "ETH", priceUsd: 1871.91 },

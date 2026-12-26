@@ -10,7 +10,9 @@ import { t, getLocale } from "@/i18n";
 import ExportButton from "./ExportButton";
 import { Share2, Radio, Bitcoin, Coins, Layers, Leaf } from "lucide-react";
 import { useBlockchainData } from "@/lib/useBlockchainData";
+import { exportWhenSettled } from "@/lib/dataOrigin";
 import BlockchainProvenance from "./BlockchainProvenance";
+import TokenizedCarbon from "./TokenizedCarbon";
 
 interface Props { onSourceClick: (id: string) => void; onEmbedClick: (id: string) => void; }
 
@@ -35,7 +37,7 @@ export default function BlockchainSection({ onSourceClick, onEmbedClick }: Props
   const btc = crypto.find((a) => a.symbol === "BTC");
   const eth = crypto.find((a) => a.symbol === "ETH");
   const stablesChart = [...stables.assets].sort((a, b) => b.mcapUsd - a.mcapUsd).slice(0, 8);
-  const jsonData = { crypto, stablecoins: stables, rwa: rwaData, provenance: origins };
+  const jsonData = exportWhenSettled({ crypto, stablecoins: stables, rwa: rwaData }, origins);
 
   return (
     <section id="blockchain" className="border-b border-[#1a1a1a] bg-[#050505]">
@@ -135,14 +137,7 @@ export default function BlockchainSection({ onSourceClick, onEmbedClick }: Props
                 <Leaf size={12} className="text-[#00FF88]" />
                 <div className="text-[10px] font-mono font-bold text-[#00FF88] uppercase tracking-widest">{t("blockchain.tokenTitle")}</div>
               </div>
-              <div className="flex flex-wrap gap-4 mb-2">
-                {rwaData.tokenizedCarbon.filter((p) => p.tvlUsd).map((p, i) => (
-                  <div key={i}>
-                    <div className="text-[9px] font-mono text-[#555]">{p.name}</div>
-                    <div className="text-sm font-mono font-bold text-[#00FF88]">{p.tvlUsd ? fmtB(p.tvlUsd) : "—"}</div>
-                  </div>
-                ))}
-              </div>
+              <TokenizedCarbon rows={rwaData.tokenizedCarbon} origin={origins.RWA} format={fmtB} />
               <p className="text-[10px] font-mono text-[#999] leading-relaxed">{t("blockchain.tokenText")}</p>
             </div>
           </div>

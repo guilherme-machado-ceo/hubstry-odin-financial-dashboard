@@ -3,6 +3,23 @@
 Todas as mudanças notáveis deste projeto são documentadas neste arquivo.
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
+## [Carbono tokenizado por identificador · issue #94] — 2026-12-26
+
+### Corrigido
+- A coleta escolhia protocolos por trecho do nome e incluía AtmosSoft (jogos) e
+  Moss Genomics. Agora usa o `id` da DefiLlama: 1953 (Toucan Protocol) e 781
+  (KlimaDAO). A tela e a exportação também descartam os dois de arquivos antigos.
+- Zero, ausência de valor, protocolo fora da lista, coleta atrasada e falha de
+  leitura passam a ser estados distintos, com aviso em PT/EN.
+- A exportação JSON da seção só é liberada depois que cripto, stablecoins e RWA
+  terminam de carregar. Valores de reserva levam a data de referência
+  (19/07/2026) no selo e no arquivo.
+- O validador confere `id`, `slug`, `status` e duplicidade, e segue aceitando os
+  arquivos históricos.
+
+### Adicionado
+- `scripts/test-tokenized-carbon.mjs` no `data-checks.yml`.
+
 ## [Correção factual · Panda Bond soberano do Brasil] — 2026-12-26
 
 Atualiza o painel com o resultado oficial da emissão (Tesouro Nacional,
