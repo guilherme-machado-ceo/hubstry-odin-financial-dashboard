@@ -12,7 +12,7 @@ SATELITE=modis.ornl.gov; [ "$(curl -s -o /dev/null -m 45 -w '%{http_code}' "http
 { NODE_OPTIONS="--import $DESTINO/rede.mjs" node --experimental-strip-types --no-warnings "$RAIZ/scripts/fetch-data.mjs"
   NODE_OPTIONS="--import $DESTINO/rede.mjs" node "$RAIZ/scripts/fetch-news.mjs"
   PYTHONPATH=$DESTINO python3 "$RAIZ/scripts/agro/fetch_agro.py" || [ -n "${ODIN_REDE_FORA:-}" ]; } 2>&1 | tee "$TMP/log"
-if grep -E "^(SKIP|FAIL)|falhou|BLOQUEADO" "$TMP/log" | grep -vE "${ODIN_REDE_FORA:-nenhuma}|HTTP Error 503|BLOQUEADO — 1 problema"; then echo "Uma fonte falhou: gravação anterior mantida."; exit 1; fi
+if grep -E "^(SKIP|FAIL)|  falhou: |BLOQUEADO" "$TMP/log" | grep -vE "${ODIN_REDE_FORA:-nenhuma}|BLOQUEADO — 1 problema" || ! grep -lq apisidra.ibge.gov.br "$TMP"/g/*.json; then echo "Uma fonte falhou: gravação anterior mantida."; exit 1; fi
 python3 - "$TMP/g" <<'P'
 import json, os, sys
 from pathlib import Path
