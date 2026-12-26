@@ -37,7 +37,3 @@ jobs:
         run: node scripts/test-panda-ed019.mjs
       - name: Carbono tokenizado (identificadores, zero, ausência e falha da API)
         run: node scripts/test-tokenized-carbon.mjs
-      - name: TEMPORÁRIO - amostra real da coleta (será removido)
-        run: |
-          node --experimental-strip-types scripts/fetch-data.mjs
-          echo "AMOSTRA $(cat public/data/rwa-protocols.json)"
