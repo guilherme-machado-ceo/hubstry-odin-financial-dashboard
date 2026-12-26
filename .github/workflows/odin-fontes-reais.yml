@@ -1,0 +1,62 @@
+name: ODIN fontes reais
+# Prova completa com as fontes de verdade, uma vez por semana ou por disparo manual. Uma falha abre
+# ou atualiza uma issue com a fonte responsável. Em PR que mexe na coleta diária, só consulta as fontes dela.
+on:
+  schedule:
+    - cron: "37 4 * * 6"
+  workflow_dispatch:
+  pull_request:
+    paths: [scripts/fetch-data.mjs, scripts/fetch-news.mjs, scripts/fetch-quotes.mjs, scripts/fred-series.mjs, src/lib/quotes.ts, src/lib/tokenizedCarbon.ts, .github/workflows/odin-fontes-reais.yml]
+permissions: {contents: read}
+
+jobs:
+  diario:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-node@v5
+        with: {node-version: 24}
+      - name: Coleta diária com fontes reais (fonte fora do ar só avisa)
+        run: |
+          node scripts/fetch-data.mjs 2>&1 | tee /tmp/log; node scripts/fetch-news.mjs 2>&1 | tee -a /tmp/log
+          grep -E '^SKIP' /tmp/log | sed 's/^/::warning::/' || true
+          grep -qE '^OK ' /tmp/log
+
+  prova:
+    if: github.event_name != 'pull_request'
+    uses: ./.github/workflows/odin-infra.yml
+    with: {modo: real}
+
+  alerta:
+    needs: prova
+    if: always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {contents: read, issues: write}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PROVA: ${{ needs.prova.result }}
+      EXECUCAO: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/download-artifact@v6
+        continue-on-error: true
+        with: {name: odin-infra-evidencias, path: /tmp/evidencias}
+      - id: r
+        name: Relatório por fonte
+        run: |
+          if [ -s /tmp/evidencias/dados/execucoes.json ]; then python3 infra/odin/testes/fontes.py relatar /tmp/evidencias/dados/execucoes.json /tmp/relatorio.md
+          else echo "A prova parou antes de registrar as coletas." > /tmp/relatorio.md; echo "falhou=true" >> "$GITHUB_OUTPUT"; fi
+          [ "$PROVA" = success ] || { printf '\n**A prova em si não terminou com sucesso (%s).**\n' "$PROVA" >> /tmp/relatorio.md; echo "falhou=true" >> "$GITHUB_OUTPUT"; }
+          printf '\n[Execução completa](%s)\n' "$EXECUCAO" >> /tmp/relatorio.md; cat /tmp/relatorio.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Abrir, atualizar ou fechar a issue
+        env: {FALHOU: "${{ steps.r.outputs.falhou }}"}
+        run: |
+          gh label create odin-fontes --color D93F0B --description "Falha nas fontes reais" 2>/dev/null || true
+          n=$(gh issue list --label odin-fontes --state open --json number --jq '.[0].number // empty')
+          if [ "$FALHOU" = true ]; then
+            if [ -n "$n" ]; then gh issue comment "$n" --body-file /tmp/relatorio.md
+            else gh issue create --title "Fontes reais: falha na prova semanal" --label odin-fontes --body-file /tmp/relatorio.md; fi
+          elif [ -n "$n" ]; then gh issue close "$n" --comment "Todas as fontes responderam. $EXECUCAO"; fi

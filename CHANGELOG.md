@@ -3,6 +3,14 @@
 Todas as mudanças notáveis deste projeto são documentadas neste arquivo.
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
+## [Prova em Kubernetes com respostas gravadas] — 2026-12-26
+
+### Alterado
+- Em pull request, a prova usa respostas reais gravadas, com origem, data e
+  SHA-256, e confere o estado exato de cada cenário no banco. Limite: 10 minutos.
+- As fontes reais passam a uma execução semanal ou manual
+  (`odin-fontes-reais.yml`), que abre uma issue com a fonte responsável pela falha.
+
 ## [Carbono tokenizado por identificador · issue #94] — 2026-12-26
 
 ### Corrigido

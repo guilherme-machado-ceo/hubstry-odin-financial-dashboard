@@ -1,0 +1,125 @@
+{
+ "relogio": "2026-12-26T12:24:34.000Z",
+ "respostas": [
+  {
+   "url": "https://api.llama.fi/protocols",
+   "coletado_em": "2026-12-26T12:25:20.184Z",
+   "http": 200,
+   "tipo": "application/json",
+   "arquivo": "9eda308774dd3168.txt",
+   "sha256": "2bfca4fd2f3ff5bdfcc943549175aa8bcc66150f62f9e7ada6fdf4d7a50b8a45",
+   "recorte": "categoria RWA e os quatro nomes da issue #94",
+   "sha256_original": "d511ed655c9b0383f61c3a454d15affc98e38431af236d6dcb4c8d42caf2ae55"
+  },
+  {
+   "url": "https://apisidra.ibge.gov.br/values/t/6588/n1/all/v/35/p/last%2013/c48/39443,39441,39442,39429,39432,39445,39454,39455,39456",
+   "coletado_em": "2026-12-26T12:25:26.145Z",
+   "http": 200,
+   "tipo": "application/json; charset=utf-8",
+   "arquivo": "23362be3f0921a92.txt",
+   "sha256": "e7073ec0e767339e46fa8765c05d7cecf6d2f2802306d9a6f9b7bf634acfe55e",
+   "recorte": null,
+   "sha256_original": "e7073ec0e767339e46fa8765c05d7cecf6d2f2802306d9a6f9b7bf634acfe55e"
+  },
+  {
+   "url": "https://coins.llama.fi/prices/current/coingecko:bitcoin,coingecko:ethereum,coingecko:solana,coingecko:binancecoin,coingecko:tether,coingecko:usd-coin",
+   "coletado_em": "2026-12-26T12:25:19.947Z",
+   "http": 200,
+   "tipo": "application/json; charset=utf-8",
+   "arquivo": "056288e9c9716ba3.txt",
+   "sha256": "32384d85a75031319061dae88f1102c98cf9a969764647c464476f4d57e0b325",
+   "recorte": null,
+   "sha256_original": "32384d85a75031319061dae88f1102c98cf9a969764647c464476f4d57e0b325"
+  },
+  {
+   "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DCOILBRENTEU&cosd=2026-12-05",
+   "coletado_em": "2026-12-26T12:25:20.747Z",
+   "http": 200,
+   "tipo": "application/csv",
+   "arquivo": "569b4c88725c52ce.txt",
+   "sha256": "1820e6ac5dc3d00eeb0c2bea5e577473cf86146b415b06a78573beac31c12c17",
+   "recorte": null,
+   "sha256_original": "1820e6ac5dc3d00eeb0c2bea5e577473cf86146b415b06a78573beac31c12c17"
+  },
+  {
+   "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DCOILWTICO&cosd=2026-12-05",
+   "coletado_em": "2026-12-26T12:25:20.566Z",
+   "http": 200,
+   "tipo": "application/csv",
+   "arquivo": "88afc3e30d61748f.txt",
+   "sha256": "c95536c96e48c697df3104c4af4593c2feec3279ace5b776b4341442fd1287c3",
+   "recorte": null,
+   "sha256_original": "c95536c96e48c697df3104c4af4593c2feec3279ace5b776b4341442fd1287c3"
+  },
+  {
+   "url": "https://news.google.com/rss/search?q=BRICS+Panda+Bond+local+currency+finance&hl=en-US&gl=US&ceid=US:en",
+   "coletado_em": "2026-12-26T12:25:21.515Z",
+   "http": 200,
+   "tipo": "application/xml; charset=utf-8",
+   "arquivo": "21121e549a90c6dc.txt",
+   "sha256": "1aada6fe31eeed470c1908bfb914e404d35e40cd5399cee64724171049dc361d",
+   "recorte": "os 4 primeiros itens",
+   "sha256_original": "9b40305bc84b600b937f868f401270ff81ebdcd28d052f23404a18d299d888dc"
+  },
+  {
+   "url": "https://news.google.com/rss/search?q=Brazil+China+yuan+trade+agreement&hl=en-US&gl=US&ceid=US:en",
+   "coletado_em": "2026-12-26T12:25:22.818Z",
+   "http": 200,
+   "tipo": "application/xml; charset=utf-8",
+   "arquivo": "8463c46093b3674f.txt",
+   "sha256": "4fd20b1a88d3aa8390e030da76e7d0dddb5033dbe800a02f4a4d03b4e1097da1",
+   "recorte": "os 4 primeiros itens",
+   "sha256_original": "25410aab031073ec3033f3ff51538bc5fa427a17d85a428080fa3ad64fa5788d"
+  },
+  {
+   "url": "https://news.google.com/rss/search?q=gold+reserves+central+bank+dollar&hl=en-US&gl=US&ceid=US:en",
+   "coletado_em": "2026-12-26T12:25:21.992Z",
+   "http": 200,
+   "tipo": "application/xml; charset=utf-8",
+   "arquivo": "d661c3cfaac1a9bc.txt",
+   "sha256": "2d7202848f7c881affc001d1eb387aaac656b58c7b3637a79ebd9ba854f10d46",
+   "recorte": "os 4 primeiros itens",
+   "sha256_original": "0536905c3bafa09db7cab249d7f726378574ebdff58cb9576280ddd8769f1453"
+  },
+  {
+   "url": "https://news.google.com/rss/search?q=oil+price+Brent+petroyuan+China&hl=en-US&gl=US&ceid=US:en",
+   "coletado_em": "2026-12-26T12:25:22.311Z",
+   "http": 200,
+   "tipo": "application/xml; charset=utf-8",
+   "arquivo": "89fd2a36ce1fe7ad.txt",
+   "sha256": "197aa3916dffef9441b2330d75c631a1d81b9e8f8856740089bdc01916dddab1",
+   "recorte": "os 4 primeiros itens",
+   "sha256_original": "0436f31299de2b17219d75cc25779f14acbd7568ba14a46289f5c81798a454b6"
+  },
+  {
+   "url": "https://olinda.bcb.gov.br/olinda/servico/PTAX/versao/v1/odata/CotacaoDolarPeriodo(dataInicial=@dataInicial,dataFinalCotacao=@dataFinalCotacao)?@dataInicial='12-05-2026'&@dataFinalCotacao='12-26-2026'&$format=json",
+   "coletado_em": "2026-12-26T12:25:21.105Z",
+   "http": 200,
+   "tipo": "application/json;charset=UTF-8;odata.metadata=minimal",
+   "arquivo": "a11b5baff588e6cf.txt",
+   "sha256": "a8a15691bd0264b0a01e1e616ebcdf30b47708be1aa35e66f213b8018f7fcb4b",
+   "recorte": null,
+   "sha256_original": "a8a15691bd0264b0a01e1e616ebcdf30b47708be1aa35e66f213b8018f7fcb4b"
+  },
+  {
+   "url": "https://ourworldindata.org/grapher/consumption-co2-per-capita.csv?csvType=full",
+   "coletado_em": "2026-12-26T12:25:20.527Z",
+   "http": 200,
+   "tipo": "text/csv",
+   "arquivo": "a1c795881cd66ae9.txt",
+   "sha256": "28f5515d357e1e9002baa3b0c64ffc0d010abce439ff58e2284ccfeb87850a52",
+   "recorte": "cabeçalho e as cinco regiões usadas",
+   "sha256_original": "a1c77fc8a7c00228e7ba6c9435f9acbd97c7f99fe9cebf17da8539929a8ee0ac"
+  },
+  {
+   "url": "https://stablecoins.llama.fi/stablecoins?includePrices=true",
+   "coletado_em": "2026-12-26T12:25:19.992Z",
+   "http": 200,
+   "tipo": "application/json; charset=utf-8",
+   "arquivo": "138202282c5b7365.txt",
+   "sha256": "e8565eb0dd70d9ca82959f71b7fde3a0333fd9bd262e75c474c237f196f48585",
+   "recorte": "as 12 primeiras da lista",
+   "sha256_original": "d337bf19b50301fde57ee45d989b4033fd07e56a2d216aef758ddc58cf21f2c4"
+  }
+ ]
+}
