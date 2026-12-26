@@ -10,7 +10,8 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
   SHA-256, e confere o estado exato de cada cenário no banco. Limite: 10 minutos.
 - As fontes reais passam a uma execução semanal ou manual
   (`odin-fontes-reais.yml`), que abre uma issue com a fonte responsável pela falha.
-- A fonte é atribuída por item, e os quatro temas de notícias apontam o Google News.
+- A fonte é atribuída por item: notícias (Google News) e séries de mercados (FRED e
+  datos.gov.co) saem com o nome do servidor.
   Sem evidência do próprio item, a fonte fica como desconhecida.
 
 ## [Carbono tokenizado por identificador · issue #94] — 2026-12-26

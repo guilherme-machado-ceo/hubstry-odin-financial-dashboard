@@ -20,12 +20,15 @@ ENDERECO = re.compile(r"https?://[^\s'\"<>)\]]+")
 SERVIDOR = re.compile(r"host='([\w.-]+)'")
 COLETORES = ("agro", "chuva", "diario", "mercados", "oceano", "previsao")
 APROVADOS = {"sucesso", "inalterado"}
+# Os quatro temas de scripts/fetch-news.mjs e as séries de scripts/fetch-open-markets.mjs. Testes conferem as listas.
+TEMAS = ("BRICS / Panda Bond / LC finance", "Gold reserves / central banks", "Oil / Brent / petroyuan", "Brazil-China yuan trade")
+SERIES_FRED = ("IRLTLT01USM156N", "IRLTLT01MXM156N", "INDIRLTLT01STM", "IRLTLT01ZAM156N", "IRLTLT01CLM156N",
+               "DEXBZUS", "DEXMXUS", "DEXINUS", "DEXCHUS", "DEXSFUS", "DCOILBRENTEU", "DCOILWTICO")
 # Coletores que registram o nome da fonte, e não o endereço, quando ela falha.
 NOMES = {"crypto-market": "coins.llama.fi", "stablecoins": "stablecoins.llama.fi", "rwa-protocols": "api.llama.fi", "owid-co2": "ourworldindata.org",
          "quotes.brent": "fred.stlouisfed.org", "quotes.wti": "fred.stlouisfed.org", "quotes.ptax": "bcb.gov.br",
-         # Os quatro temas de scripts/fetch-news.mjs; um teste confere se a lista continua igual.
-         "BRICS / Panda Bond / LC finance": "news.google.com", "Gold reserves / central banks": "news.google.com",
-         "Oil / Brent / petroyuan": "news.google.com", "Brazil-China yuan trade": "news.google.com"}
+         **dict.fromkeys(TEMAS, "news.google.com"), "serie.TRM-COP": "www.datos.gov.co",
+         **{f"serie.{s}": "fred.stlouisfed.org" for s in SERIES_FRED}}
 DESCONHECIDA = "não identificada no log"
 
 
@@ -74,13 +77,21 @@ def _do_log(execucao: dict) -> set[str]:
     return set().union(*map(_servidores, linhas))
 
 
+def _pelo_nome(execucao: dict, item: dict) -> set[str]:
+    """`news` junta os quatro temas: só aponta o Google News se os quatro ficaram sem resposta na mesma execução."""
+    fora = {i["item"] for i in execucao["itens"] if i["status"] == "fonte_indisponivel"}
+    if item["item"] == "news" and fora.issuperset(TEMAS):
+        return {"news.google.com"}
+    return {NOMES[item["item"]]} if item["item"] in NOMES else set()
+
+
 def fonte_do_item(execucao: dict, item: dict) -> str:
     """A fonte de um item, só com evidência dele: endereço no detalhe ou nome conhecido.
 
     O log é da execução inteira. Só serve de evidência quando um único item falhou; com vários,
     não há como saber a quem pertence cada servidor, e a fonte fica como desconhecida.
     """
-    achados = _servidores(item["detalhe"] or "") or {NOMES.get(item["item"], "")} - {""}
+    achados = _servidores(item["detalhe"] or "") or _pelo_nome(execucao, item)
     if not achados and len(execucao["itens"]) <= 1:
         achados = _do_log(execucao)
     return ", ".join(sorted(achados - {""})) or DESCONHECIDA

@@ -13,7 +13,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from odin_infra.coletar import COLETORES  # noqa: E402
 
 GRAVACAO = Path(__file__).resolve().parent / "gravacao"
-TEMAS = ("BRICS / Panda Bond / LC finance", "Gold reserves / central banks", "Oil / Brent / petroyuan", "Brazil-China yuan trade")
+TEMAS = fontes.TEMAS
+SCRIPTS = Path(__file__).resolve().parents[3] / "scripts"
 
 
 def execucao(coletor, status, itens=(), log=""):
@@ -75,7 +76,7 @@ class Relatorio(unittest.TestCase):
 
     def test_temas_sao_os_do_coletor(self):
         """Tema novo ou renomeado em fetch-news.mjs precisa entrar em NOMES."""
-        coletor = (Path(__file__).resolve().parents[3] / "scripts/fetch-news.mjs").read_text(encoding="utf-8")
+        coletor = (SCRIPTS / "fetch-news.mjs").read_text(encoding="utf-8")
         feeds = dict(re.findall(r'\["([^"]+)", "https://([^/"]+)/', coletor))
         self.assertEqual(feeds, dict.fromkeys(TEMAS, "news.google.com"))
         self.assertEqual({t: fontes.NOMES.get(t) for t in feeds}, feeds)
@@ -85,6 +86,41 @@ class Relatorio(unittest.TestCase):
         log = "SKIP stablecoins: HTTP 503\nFAIL quotes ptax GET https://olinda.bcb.gov.br/x HTTP 503\nSKIP Oil / Brent / petroyuan: HTTP 429"
         self.assertEqual(self.fontes_por_item(itens, log), {
             "quotes.ptax": "bcb.gov.br", "stablecoins": "stablecoins.llama.fi", TEMAS[2]: "news.google.com", "quotes.brent": "fred.stlouisfed.org"})
+
+    def test_cada_serie_de_mercados_aponta_a_sua_fonte(self):
+        esperado = dict.fromkeys(fontes.SERIES_FRED, "fred.stlouisfed.org") | {"TRM-COP": "www.datos.gov.co"}
+        for serie, servidor in esperado.items():
+            with self.subTest(serie=serie):
+                self.assertEqual(self.fontes_por_item([(f"serie.{serie}", "HTTP 503")]), {f"serie.{serie}": servidor})
+
+    def test_series_sao_as_do_coletor(self):
+        """Série nova ou renomeada em fetch-open-markets.mjs precisa entrar na lista."""
+        coletor = (SCRIPTS / "fetch-open-markets.mjs").read_text(encoding="utf-8")
+        ids = set(re.findall(r'\bid(?: =|:) "([^"]+)"|\bfred\("([^"]+)"|\["(?:brent|wti)", "([^"]+)"', coletor))
+        self.assertEqual({a or b or c for a, b, c in ids}, {*fontes.SERIES_FRED, "TRM-COP"})
+        self.assertEqual(coletor.count("https://fred.stlouisfed.org/graph/"), 1)
+        self.assertEqual(coletor.count("https://www.datos.gov.co/resource/"), 1)
+
+    def test_mercados_e_noticias_falham_juntos_sem_misturar(self):
+        mercados = execucao("mercados", "falha_parcial", [("serie.DEXBZUS", "HTTP 503"), ("serie.TRM-COP", "fetch failed")])
+        diario = execucao("diario", "falha_parcial", [(t, "HTTP 429") for t in TEMAS] + [("news", "o coletor terminou sem gravar o arquivo"), ("stablecoins", "HTTP 503")])
+        texto, _ = fontes.relatar([mercados, diario])
+        for linha in ("| mercados | fred.stlouisfed.org | serie.DEXBZUS |", "| mercados | www.datos.gov.co | serie.TRM-COP |",
+                      "| diario | news.google.com | news |", "| diario | stablecoins.llama.fi | stablecoins |"):
+            self.assertIn(linha, texto)
+        self.assertNotIn(fontes.DESCONHECIDA, texto)
+
+    def test_news_sem_os_quatro_temas_fora_do_ar_fica_desconhecido(self):
+        tres = self.fontes_por_item([(t, "HTTP 429") for t in TEMAS[:3]] + [("news", "sem arquivo")])
+        self.assertEqual(tres["news"], fontes.DESCONHECIDA)
+        self.assertEqual(self.fontes_por_item([("news", "gravação recusada: ValueError")]), {"news": fontes.DESCONHECIDA})
+        defeito = execucao("diario", "falha", [(t, "xml inválido") for t in TEMAS] + [("news", "sem arquivo")])
+        defeito["itens"][0]["status"] = "falhou"  # um tema respondeu, mas com conteúdo ruim
+        self.assertEqual(fontes.fonte_do_item(defeito, defeito["itens"][-1]), fontes.DESCONHECIDA)
+
+    def test_serie_nova_e_item_geral_de_mercados_ficam_desconhecidos(self):
+        achadas = self.fontes_por_item([("serie.NOVA", "HTTP 503"), ("serie.TRM-COP", "HTTP 503"), ("open-markets", "Nenhuma série coletada")])
+        self.assertEqual(achadas, {"serie.NOVA": fontes.DESCONHECIDA, "serie.TRM-COP": "www.datos.gov.co", "open-markets": fontes.DESCONHECIDA})
 
     def test_coletores_diferentes_nao_misturam_fontes(self):
         """O caso da issue #102."""
